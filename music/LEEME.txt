@@ -3,4 +3,5 @@ empieza con su nombre: moonwalk.mp3, robot.mp3, macarena.mp3 o nenemalo.mp3.
 /nenemalo también acepta una canción con cualquier otro nombre.
 Suenan desde el principio, hasta 14,5 segundos. Para cambiarlo, editá
 SONG_START_SECONDS en hooks/register.tsx (por ejemplo, a 30).
+/gol usa gol.mp3, hasta 6 segundos; si no está, lo grita la voz del sistema.
 Si un baile no tiene canción, suena base-original.wav.

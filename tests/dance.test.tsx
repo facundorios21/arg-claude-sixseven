@@ -97,3 +97,19 @@ test('each dance has its command, moves and song', async ($, on) => {
   }
   await ui.unmount()
 })
+
+test('/gol: the run-up, the shot, the shout, and it leaves', async ($, on) => {
+  const { played, clock } = world(on, 'base-original.wav\n')
+  const ui = await $.ui.mount(BAND)
+  const art = async () =>
+    (await ui.find({ type: 'Box', in: 'dancer-1' }))?.text ?? ''
+  expect((await $.command.run({ ...RUN, command: 'gol' })).text).toMatch(/Gooo/)
+  expect(await art()).toMatch(/●/)
+  expect((await art()).includes('¡G')).toBe(false)
+  await ui.advance(75 * 50)
+  expect(await art()).toMatch(/¡GO+L!/)
+  expect(played[0]?.[0]).toBe('spd-say')
+  await clock.advance(6000)
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+})

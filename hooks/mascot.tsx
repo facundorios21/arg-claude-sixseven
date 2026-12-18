@@ -32,6 +32,9 @@ const MATE_AFTER_MS = 120_000 // of work without a pause
 const POUR_MS = 2400 // hot water into the mate
 const SIP_MS = 3600
 const MATE_EVERY_MS = 20_000 // from one mate to the next, typing in between
+const GRILL_AFTER_MS = 600_000 // of work: from then on an asado, not mates
+const GRILL_MS = 9000
+const GRILL_EVERY_MS = 20_000
 
 // How many quick clicks in a row make it dizzy, then angry.
 const DIZZY_CLICKS = 5
@@ -51,6 +54,8 @@ export type MascotProps = {
   isGreeting: boolean
   /** Whether Claude is at work: it types instead of resting. */
   isWorking: boolean
+  /** How long that work has gone on, for a mascot that appears midway. */
+  workedMs: number
   /** The last thing to react to; a new `id` plays it. */
   event: MascotEvent | null
 }
@@ -97,7 +102,10 @@ const ROLL: Look[] = [
 const handAt = (step: number) =>
   Math.floor((step * TICK_MS) / SWAP_MS) % 2 === 0 ? 'left' : 'right'
 
-type Shown = Mode | 'type' | 'pour' | 'sip'
+type Shown = Mode | 'type' | 'pour' | 'sip' | 'grill'
+
+/** What it posts as it starts one, to be counted. */
+export type MascotTreat = 'mates' | 'asados'
 
 function pictureAt(mode: Shown, step: number, look: Look): Picture {
   const beat = Math.floor(step / 2)
@@ -198,6 +206,28 @@ function pictureAt(mode: Shown, step: number, look: Look): Picture {
           { x: 9, y: 2, text: '▜██▛', color: BROWN },
         ],
       }
+    case 'grill': {
+      const puff = Math.floor(step / 5)
+
+      return {
+        // It turns the meat over now and then.
+        pose: {
+          arms: step % 24 < 6 ? 'right' : 'tap',
+          look: { x: 1, y: 1 },
+        },
+        marks: [
+          { x: 9 + (puff % 3), y: 1, text: '~', color: 'inactive' },
+          { x: 10 + ((puff + 1) % 3), y: 0, text: '~', color: 'inactive' },
+          { x: 9, y: 2, text: '▄▄▄▄', color: BROWN },
+          ...[0, 1, 2, 3].map(ember => ({
+            x: 9 + ember,
+            y: 3,
+            text: '▚',
+            color: (ember + puff) % 2 === 0 ? RED : GOLD,
+          })),
+        ],
+      }
+    }
     case 'yawn':
       return { pose: { arms: 'both', eyes: 'closed', hasMouth: true } }
     case 'sleep': {
@@ -269,8 +299,14 @@ function advance(life: Life) {
   }
 }
 
-/** At work: typing and, once it has been a while, a mate now and then. */
+/** At work: typing and, once it has been a while, a mate or an asado. */
 function working(life: Life): [Shown, number] {
+  const grilling = life.worked - ticks(GRILL_AFTER_MS)
+  if (grilling >= 0) {
+    const turn = grilling % ticks(GRILL_EVERY_MS)
+
+    return turn < ticks(GRILL_MS) ? ['grill', turn] : ['type', life.step]
+  }
   const since = life.worked - ticks(MATE_AFTER_MS)
   const step = since % ticks(MATE_EVERY_MS)
   const pour = ticks(POUR_MS)
@@ -304,7 +340,13 @@ function redraw(surface: Surface, life: Life) {
 function run(surface: Surface, life: Life) {
   life.stop ??= surface.every(TICK_MS, () => {
     const before = keyOf(life)
+    const [was] = shown(life)
     advance(life)
+    const [now] = shown(life)
+    if (now !== was && (now === 'pour' || now === 'grill')) {
+      const treat: MascotTreat = now === 'pour' ? 'mates' : 'asados'
+      surface.post({ treat })
+    }
     if (keyOf(life) !== before) redraw(surface, life)
   })
 }
@@ -354,7 +396,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
       count: props.count,
       isNight: props.isNight,
       isWorking: props.isWorking,
-      worked: 0,
+      worked: ticks(props.workedMs),
       eventId: props.event?.id,
       frames: 0,
     }

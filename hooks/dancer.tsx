@@ -1,6 +1,6 @@
 import type { ClientModule } from 'claude-code'
 
-import { BLUE, GOLD, RED, draw, paintRows } from './art'
+import { BLUE, GOLD, RED, WHITE, draw, paintRows } from './art'
 import type { Mark, Picture, Pose } from './art'
 
 const TICK_MS = 75
@@ -111,7 +111,61 @@ const DANCES = {
   robot: ROBOT,
   macarena: MACARENA,
 }
-export type DancerProps = { dance: keyof typeof DANCES }
+export type DancerProps = { dance: keyof typeof DANCES | 'gol' }
+
+// The run-up, the shot into the top corner, and the celebration.
+const KICK = 16
+const GOAL = 28
+const NET: Mark[] = ['┌───┐', '│╳╳╳│', '│╳╳╳│', '│╳╳╳│'].map((text, row) => ({
+  x: 19,
+  y: 2 + row,
+  text,
+  color: 'inactive',
+}))
+function golAt(step: number): Picture {
+  const stride = Math.floor(step / 2) % 2 === 0 ? 'slideLeft' : 'slideRight'
+  const ball = (x: number, y: number): Mark => ({ x, y, text: '●', color: WHITE })
+  if (step < KICK) {
+    return {
+      pose: { arms: 'rest', feet: stride, sway: Math.floor(step / 3) },
+      marks: [ball(13, 5), ...NET],
+    }
+  }
+  if (step < GOAL) {
+    const flown = (step - KICK) / (GOAL - KICK - 1)
+    const arc = Math.sin(flown * Math.PI) * 2
+
+    return {
+      pose: { arms: 'both', feet: 'slideRight', sway: 5, look: { x: 1, y: 0 } },
+      marks: [
+        ball(Math.round(13 + flown * 9), Math.round(5 - flown * 2 - arc)),
+        ...NET,
+      ],
+    }
+  }
+
+  const party = step - GOAL
+  const beat = Math.floor(party / 4)
+
+  return {
+    pose: {
+      arms: beat % 2 === 0 ? 'both' : 'out',
+      feet: stride,
+      sway: Math.round(4 + Math.sin(party / 5) * 4),
+      lift: party % 8 < 4 ? 1 : 0,
+    },
+    marks: [
+      {
+        x: 1,
+        y: 0,
+        text: `¡G${'O'.repeat(Math.min(1 + Math.floor(party / 2), 12))}L!`,
+        color: beat % 2 === 0 ? GOLD : BLUE,
+      },
+      ball(22, Math.min(3 + Math.floor(party / 3), 5)),
+      ...NET,
+    ],
+  }
+}
 
 const notes = (beat: number): Mark[] => [
   { x: 1, y: beat % 4, text: '♪', color: GOLD },
@@ -126,6 +180,8 @@ const beeps = (beat: number): Mark[] => [
 ]
 
 function pictureAt(dance: DancerProps['dance'], step: number): Picture {
+  if (dance === 'gol') return golAt(step)
+
   const moves = DANCES[dance]
   let left = step % moves.reduce((sum, move) => sum + move.ticks, 0)
   const move = moves.find(({ ticks }) => {
@@ -162,9 +218,10 @@ const Dancer: ClientModule<DancerProps, number> = (
     })
   }
 
-  const still: Picture = {
-    pose: { arms: 'rest', eyes: 'shades', sway: CENTER },
-  }
+  const still: Picture =
+    dance === 'gol'
+      ? golAt(GOAL + 20)
+      : { pose: { arms: 'rest', eyes: 'shades', sway: CENTER } }
   const picture = surface.isMotionReduced
     ? still
     : pictureAt(dance, surface.state ?? 0)

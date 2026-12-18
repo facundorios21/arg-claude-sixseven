@@ -49,7 +49,13 @@ export type Pose = {
   /** Pixels the shades have slid around the body; 14 is out of sight. */
   slide?: number
 }
-export type Mark = { x: number; y: number; text: string; color: string }
+export type Mark = {
+  x: number
+  y: number
+  text: string
+  color: string
+  backgroundColor?: string
+}
 export type Picture = { pose: Pose; marks?: Mark[] }
 
 export const AHEAD: Look = { x: 0, y: 0 }
@@ -173,10 +179,10 @@ export function draw(
       ])
     }),
   )
-  for (const { x, y, text, color } of marks) {
+  for (const { x, y, text, ...style } of marks) {
     ;[...text].forEach((glyph, index) => {
       const row = cells[y]
-      if (row?.[x + index]?.text === ' ') row[x + index] = { text: glyph, color }
+      if (row?.[x + index]?.text === ' ') row[x + index] = { text: glyph, ...style }
     })
   }
 

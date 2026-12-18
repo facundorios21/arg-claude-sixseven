@@ -47,6 +47,8 @@ Para publicar una versión nueva hay que subir `version` en
 | `/moonwalk` | Se desliza para atrás de una punta a la otra. |
 | `/robot` | Baila duro como un robot, bip bop. |
 | `/macarena` | La macarena, con salto y giro. |
+| `/gol` | La clava en el ángulo y lo festeja. Dura 6 segundos. |
+| `/midia` | Lo que hizo hoy: tareas, subagentes, errores, mates, asados, bailes y goles. |
 
 Cada baile dura 14,5 segundos. El mismo comando otra vez lo corta, y el de otro
 baile lo cambia.
@@ -54,7 +56,10 @@ baile lo cambia.
 ## A qué reacciona
 
 - **Claude trabajando:** teclea. Si la tarea pasa de 2 minutos, se ceba un mate
-  cada 20 segundos y sigue tecleando.
+  cada 20 segundos y sigue tecleando. Desde los 10 minutos, hace un asado.
+- **Espera tu permiso o una respuesta:** levanta un cartel con "?".
+- **Subagentes trabajando:** un mini Claude por cada uno, hasta 5, y "+N" si
+  hay más. Se van cuando terminan.
 - **Claude termina de responder, o escribís "67" o "six seven":** hace el gesto.
 - **Falla un comando de Bash:** se agarra la cabeza.
 - **Un minuto sin actividad:** se duerme. De 0 a 6 h, además bosteza.
@@ -62,7 +67,7 @@ baile lo cambia.
   9 o más la enojan. Cada 67 clics acumulados hay fiesta.
 - **Diciembre:** lleva gorro navideño.
 
-La mascota aparece con tu primer mensaje y necesita al menos 8 filas libres
+La mascota aparece a la derecha con tu primer mensaje y necesita al menos 8 filas libres
 arriba del prompt.
 
 ## Sonido
@@ -74,7 +79,7 @@ en Linux; no se probó en macOS ni en Windows.
   sistema dice "six seven".
 - Cada baile usa la canción de `music/` que empieza con su nombre, como
   `macarena.mp3`. `/nenemalo` también acepta cualquier otro nombre. Si no hay,
-  suena `base-original.wav`.
+  suena `base-original.wav`. `/gol` usa `gol.mp3` o la voz del sistema.
 
 ## Personalización
 
@@ -86,5 +91,6 @@ Cloná el repositorio, editá el código y probalo con
 | Forma, brazos y colores | `ARMS` y las constantes de `hooks/art.tsx` |
 | Tiempos y cantidad de clics | Las constantes al principio de `hooks/mascot.tsx` |
 | Cada cuánto toma mate | `MATE_AFTER_MS` y `MATE_EVERY_MS` en `hooks/mascot.tsx` |
+| Cuándo arranca el asado | `GRILL_AFTER_MS` en `hooks/mascot.tsx` |
 | Pasos de baile | `DANCES` en `hooks/dancer.tsx` |
 | Reacciones, comandos y sonido | `hooks/register.tsx` |

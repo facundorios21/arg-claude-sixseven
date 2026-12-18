@@ -27,7 +27,7 @@ const MASCOTA = {
 } as const
 
 function world(on: On) {
-  mock.clock(on, { now: new Date(2026, 5, 15, 12).getTime() })
+  const clock = mock.clock(on, { now: new Date(2026, 5, 15, 12).getTime() })
   mock.store(on)
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('turn.complete', () => ({ text: '' }))
@@ -36,6 +36,8 @@ function world(on: On) {
       ? { isError: true, result: 'Exit code 1', text: 'Exit code 1' }
       : { result: {} },
   )
+
+  return clock
 }
 
 type Ui = {
@@ -128,5 +130,91 @@ test('/mascota hides it and brings it back', async ($, on) => {
   expect(await ui.find({ type: 'Client' })).toBeUndefined()
   await $.command.run(MASCOTA)
   expect(await ui.find({ type: 'Client' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('ten minutes into the work the mates give way to an asado', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAND)
+  await $.prompt.submit(say('hola'))
+  await ui.redraw(WORKING)
+  // In short hops: the posts of a single advance fold into the last one.
+  for (let i = 0; i < 301; i++) await ui.advance(2000)
+  expect(await look(ui)).toMatch(/▄▄▄▄[^]*▚▚▚▚/)
+  await ui.advance(10_000)
+  expect(await look(ui)).toMatch(/▀▀▀/)
+  const { text } = await $.command.run({ ...MASCOTA, command: 'midia' })
+  expect(text).toMatch(/🧉 24 mates/)
+  expect(text).toMatch(/🔥 1 vuelta de asado/)
+  await ui.unmount()
+})
+
+test('a sign over a prompt that waits on the person', async ($, on) => {
+  world(on)
+  const ASKS = [
+    { component: 'Ask', requestId: 'site:ask:t1', props: { tool: 'Bash', input: { command: 'ls' }, tool_use_id: 't1' } },
+    { component: 'AskUserQuestion', requestId: 't2', props: { tool: 'AskUserQuestion', questions: [] } },
+  ] as const
+  for (const ask of ASKS) {
+    const ui = await $.ui.mount({ plugin: 'six-seven', surface: 'terminal', ...ask } as never)
+    expect(await ui.find({ type: 'Text', text: /^ \? $|^\?$/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('a mascot back from a prompt goes on from where the work was', async ($, on) => {
+  const clock = world(on)
+  const ui = await $.ui.mount(BAND)
+  await $.prompt.submit(say('hola'))
+  await ui.redraw(WORKING)
+  await ui.unmount()
+  await clock.advance(121_000)
+  const again = await $.ui.mount({ ...BAND, props: WORKING })
+  expect(await look(again)).toMatch(/▄██[^]*▜█▛/)
+  await again.unmount()
+})
+
+test('a small Claude for each subagent at work', async ($, on) => {
+  world(on)
+  let running = 0
+  on('agent.list', () => ({
+    value: Array.from({ length: running + 1 }, (_, i) => ({
+      id: `a${i}`,
+      description: '',
+      type: 'Explore',
+      kind: 'local_agent',
+      status: i < running ? 'running' : 'completed',
+    })) as never,
+  }))
+  const ui = await $.ui.mount(BAND)
+  const minis = async () =>
+    (await ui.find({ type: 'Box', in: 'minis' }).catch(() => undefined))?.text ?? ''
+  const heads = async () => (await minis()).match(/▛█▜/g)?.length ?? 0
+  await $.prompt.submit(say('hola'))
+  expect(await heads()).toBe(0)
+  running = 2
+  await ui.redraw(WORKING)
+  expect(await heads()).toBe(2)
+  running = 8
+  await ui.redraw(BAND.props)
+  expect(await heads()).toBe(5)
+  expect(await minis()).toMatch(/\+3/)
+  running = 0
+  await ui.redraw(WORKING)
+  expect(await heads()).toBe(0)
+  await ui.unmount()
+})
+
+test('/midia counts the day', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAND)
+  await $.prompt.submit(say('hola'))
+  await $.tool.call({ tool: 'Bash', command: 'false' })
+  await $.tool.call({ tool: 'Bash', command: 'false' })
+  await $.turn.complete({ reason: 'answer' } as never)
+  const { text } = await $.command.run({ ...MASCOTA, command: 'midia' })
+  expect(text).toMatch(/1 tarea terminada/)
+  expect(text).toMatch(/2 comandos fallidos/)
+  expect(text).toMatch(/0 goles/)
   await ui.unmount()
 })
