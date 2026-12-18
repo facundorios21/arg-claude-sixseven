@@ -15,6 +15,16 @@ export const GOLD = '#ffd43b'
 export const BLUE = '#74c0fc'
 export const GREEN = '#69b34c'
 export const BROWN = '#a0622d'
+export const PINK = '#f783ac'
+
+// The bodies: Claude's own, its mate companion's and Claudia's.
+export const CLAUDE = 'claude'
+export const FRIEND = '#5c9ded'
+export const CLAUDIA = '#e599f7'
+const BODIES = [CLAUDE, FRIEND, CLAUDIA]
+
+/** Cells a mate or asado takes between the mascot and whoever is at its left. */
+export const SCENE_COLUMNS = 14
 
 const FEET = {
   stand: '  ▘▘ ▝▝  ',
@@ -48,6 +58,9 @@ export type Pose = {
   quarters?: number
   /** Pixels the shades have slid around the body; 14 is out of sight. */
   slide?: number
+  /** Whose body it is; Claude's when absent. */
+  body?: string
+  wears?: 'boina' | 'fedora' | 'dress'
 }
 export type Mark = {
   x: number
@@ -58,7 +71,15 @@ export type Mark = {
 }
 /** Rows of INKS letters, from the top; a letter is a cell wide, half a one tall. */
 export type Scene = string[]
-export type Picture = { pose: Pose; marks?: Mark[]; scene?: Scene }
+export type Picture = {
+  pose: Pose
+  marks?: Mark[]
+  scene?: Scene
+  /** Columns the scene is moved by. */
+  sceneX?: number
+  /** Someone else in it, placed by its own `sway`; behind unless told. */
+  partner?: Pose & { isInFront?: boolean }
+}
 
 const INKS: Record<string, string> = {
   T: '#2f7d5b', // the thermos
@@ -102,7 +123,11 @@ function sprite(pose: Pose, hasHat: boolean): Pixel[][] {
       const bits = QUADRANTS.indexOf(glyph)
       for (let bit = 0; bit < 4; bit++) {
         if (bits & (1 << bit)) {
-          paint(cellX * 2 + (bit % 2), cellY * 2 + (bit >> 1), 'claude')
+          paint(
+            cellX * 2 + (bit % 2),
+            cellY * 2 + (bit >> 1),
+            pose.body ?? CLAUDE,
+          )
         }
       }
     }),
@@ -127,7 +152,22 @@ function sprite(pose: Pose, hasHat: boolean): Pixel[][] {
   if (pose.hasMouth) {
     for (const mouth of [8, 9]) paint(mouth, 2, BLACK)
   }
-  if (hasHat) {
+  const line = (from: number, to: number, y: number, color: string) => {
+    for (let at = from; at <= to; at++) paint(at, y, color)
+  }
+  if (pose.wears === 'boina') {
+    line(5, 14, -1, '#c92a2a')
+    line(6, 11, -2, '#c92a2a')
+  } else if (pose.wears === 'fedora') {
+    line(6, 11, -2, '#adb5bd')
+    line(3, 14, -1, '#6c757d')
+  } else if (pose.wears === 'dress') {
+    // A flower in her hair, and a skirt.
+    line(10, 13, -1, RED)
+    line(11, 12, -2, GOLD)
+    line(2, 15, 3, RED)
+  }
+  if (hasHat && !pose.wears) {
     for (let hat = 6; hat < 12; hat++) paint(hat, -2, RED)
     for (let brim = 4; brim < 14; brim++) paint(brim, -1, WHITE)
     paint(12, -2, WHITE)
@@ -140,7 +180,7 @@ type Cell = { text: string; color?: string; backgroundColor?: string }
 
 function cellOf(pixels: Pixel[]): Cell {
   const painted = pixels.filter(pixel => pixel !== undefined)
-  const color = painted.includes('claude') ? 'claude' : painted[0]
+  const color = BODIES.find(body => painted.includes(body)) ?? painted[0]
   if (color === undefined) return { text: ' ' }
 
   // Two colors at most fit in a cell; one with a gap in it has a single one.
@@ -161,17 +201,8 @@ function cellOf(pixels: Pixel[]): Cell {
   }
 }
 
-/**
- * The picture on a canvas of cells, the sprite standing at its bottom, `left`
- * cells in. The scene starts at the canvas's left edge.
- */
-export function draw(
-  { pose, marks = [], scene }: Picture,
-  hasHat: boolean,
-  rows: number,
-  columns: number,
-  left = 0,
-): Cell[][] {
+/** Where each pixel of the canvas falls on a sprite standing at its bottom. */
+function stand(pose: Pose, hasHat: boolean, rows: number, left: number) {
   const art = sprite(pose, hasHat)
   const { lift = 0, sway = 0, scale = 1, quarters = 0 } = pose
   // Where the sprite's grid starts on the canvas, the hat's rows included.
@@ -180,7 +211,8 @@ export function draw(
   const middle = (SPRITE_WIDTH - 1) / 2
   const isOnSide = quarters % 2 === 1
   const side = quarters % 4 >= 2 ? -1 : 1
-  const pixel = (x: number, y: number) => {
+
+  return (x: number, y: number): Pixel => {
     // Back from the canvas to the sprite.
     const dx = (x - left * 2 - sway - middle) * side
     if (isOnSide) {
@@ -196,9 +228,27 @@ export function draw(
 
     return art[Math.round(center + down)]?.[Math.round(middle + dx)]
   }
+}
 
+/**
+ * The picture on a canvas of cells, the sprite standing at its bottom, `left`
+ * cells in. The scene stands right before it.
+ */
+export function draw(
+  { pose, marks = [], scene, sceneX = 0, partner }: Picture,
+  hasHat: boolean,
+  rows: number,
+  columns: number,
+  left = 0,
+): Cell[][] {
+  const own = stand(pose, hasHat, rows, left)
+  const other = partner && stand(partner, hasHat, rows, left)
+  const [front, back] = partner?.isInFront ? [other, own] : [own, other]
+  const sceneAt = left - SCENE_COLUMNS + sceneX
   const dot = (x: number, y: number) =>
-    pixel(x, y) ?? INKS[scene?.[y]?.[x >> 1] ?? '']
+    front?.(x, y) ??
+    back?.(x, y) ??
+    INKS[scene?.[y]?.[(x >> 1) - sceneAt] ?? '']
 
   const cells = Array.from({ length: rows }, (_, row) =>
     Array.from({ length: columns }, (_, column) => {

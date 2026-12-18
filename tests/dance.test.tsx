@@ -103,13 +103,57 @@ test('/gol: the run-up, the shot, the shout, and it leaves', async ($, on) => {
   const ui = await $.ui.mount(BAND)
   const art = async () =>
     (await ui.find({ type: 'Box', in: 'dancer-1' }))?.text ?? ''
-  expect((await $.command.run({ ...RUN, command: 'gol' })).text).toMatch(/Gooo/)
+  const { text } = await $.command.run({ ...RUN, command: 'gol', args: 'angulo' })
+  expect(text).toMatch(/Acomoda/)
   expect(await art()).toMatch(/●/)
   expect((await art()).includes('¡G')).toBe(false)
+  await clock.advance(1500)
+  expect(played.length).toBe(0)
+  await clock.advance(1000)
+  expect(played[0]?.at(-1)).toBe('gooool')
   await ui.advance(75 * 50)
   expect(await art()).toMatch(/¡GO+L!/)
-  expect(played[0]?.[0]).toBe('spd-say')
   await clock.advance(6000)
   expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('/gol by name: each shot ends its own way, and is counted', async ($, on) => {
+  mock.store(on)
+  const { played, clock } = world(on, 'gol.mp3\n')
+  const ui = await $.ui.mount(BAND)
+  const ENDS = {
+    chilena: /¡DE CHILENA!/,
+    cano: /¡DE CAÑO!/,
+    palo: /¡PALO!/,
+    atajada: /¡LA ATAJÓ!/,
+    tribuna: /¡A LA TRIBUNA!/,
+  }
+  let shots = 0
+  for (const [args, end] of Object.entries(ENDS)) {
+    await $.command.run({ ...RUN, command: 'gol', args })
+    shots += 1
+    await ui.advance(75 * 32)
+    const box = await ui.find({ type: 'Box', in: `dancer-${shots}` })
+    expect(box?.text ?? '').toMatch(end)
+    await clock.advance(2500)
+    // The song is for goals alone.
+    expect(played.at(-1)?.at(-1)).toMatch(shots <= 2 ? /gol\.mp3$/ : /^uuuuh$/)
+    await clock.advance(5000)
+  }
+  const { text } = await $.command.run({ ...RUN, command: 'midia' })
+  expect(text).toMatch(/2 goles\n/)
+  expect(text).toMatch(/3 goles errados/)
+  await ui.unmount()
+})
+
+test('/tango: two dance it, to its own beat or your song', async ($, on) => {
+  const { played } = world(on, 'base-original.wav\ntango-original.wav\n')
+  const ui = await $.ui.mount(BAND)
+  await $.command.run({ ...RUN, command: 'tango' })
+  const art = (await ui.find({ type: 'Box', in: 'dancer-1' }))?.text ?? ''
+  expect(art).toMatch(/♥/)
+  expect(art.match(/▘▘/g)?.length).toBe(2)
+  expect(played[0]?.at(-1)).toMatch(/tango-original\.wav$/)
   await ui.unmount()
 })

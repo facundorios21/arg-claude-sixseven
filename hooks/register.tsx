@@ -2,8 +2,9 @@ import type { CommandRunResult, EngineInterface, Register } from 'claude-code'
 
 import { BLACK, BROWN, GOLD, draw, paintRows } from './art'
 import type { Picture } from './art'
-import type { DancerProps } from './dancer'
-import { COLUMNS, MATE_AFTER_MS, WIDE_COLUMNS } from './mascot'
+import type { DancerProps, Shot } from './dancer'
+import { SHOTS, columnsOf, isGoal } from './dancer'
+import { ALONE, COLUMNS, MATE_AFTER_MS, TOGETHER } from './mascot'
 import type { MascotEvent, MascotProps, MascotTreat } from './mascot'
 import type { MinisProps } from './minis'
 
@@ -23,6 +24,9 @@ const SIGN: Picture = {
 }
 
 const BEAT = 'base-original.wav'
+const TANGO_BEAT = 'tango-original.wav'
+// A companion joins the mates only where the prompt is this wide.
+const COMPANY_COLUMNS = 60
 const AUDIO = /\.(wav|mp3|ogg|oga|opus|flac|m4a)$/i
 
 /** Plays the first audio file in sounds/, else has the system voice say it. */
@@ -42,7 +46,8 @@ async function playSound($: EngineInterface) {
 // to the chorus), and how long it lasts.
 const SONG_START_SECONDS = 0
 const DANCE_SECONDS = 14.5
-const GOL_SECONDS = 6
+const GOL_SECONDS = 7
+const SHOUT_SECONDS = 2.1 // until the shot is decided: no sound gives it away
 
 type Dance = DancerProps['dance']
 const DANCES: Record<Dance, string> = {
@@ -50,7 +55,8 @@ const DANCES: Record<Dance, string> = {
   moonwalk: 'Claude se desliza para atrás con el moonwalk',
   robot: 'Claude baila como un robot',
   macarena: 'Claude baila la macarena',
-  gol: 'Claude la clava en el ángulo y lo festeja',
+  tango: 'Claude baila un tango con Claudia',
+  gol: 'Claude patea al arco, y a veces la mete',
 }
 const secondsOf = (dance: Dance) =>
   dance === 'gol' ? GOL_SECONDS : DANCE_SECONDS
@@ -65,6 +71,7 @@ type Tally = {
   asados: number
   dances: number
   goals: number
+  misses: number
 }
 const NOTHING: Tally = {
   tasks: 0,
@@ -74,6 +81,7 @@ const NOTHING: Tally = {
   asados: 0,
   dances: 0,
   goals: 0,
+  misses: 0,
 }
 
 async function today($: EngineInterface): Promise<{ day: string; tally: Tally }> {
@@ -132,15 +140,15 @@ async function mascotProps($: EngineInterface) {
 
 /**
  * The audio file in music/ named after the dance, else the beat the mod ships
- * (a goal is shouted by the system voice).
+ * (the system voice shouts a goal, or laments a miss).
  * The breakdance takes any file that is not another dance's.
  */
-async function danceMusic($: EngineInterface, dance: Dance): Promise<string[]> {
+async function danceMusic($: EngineInterface, dance: Dance, shot?: Shot): Promise<string[]> {
   const folder = `${$.plugin.root}/music`
   const { stdout } = await $.process.run(['ls', '-1', folder])
   const songs = stdout
     .split('\n')
-    .filter(name => AUDIO.test(name) && name !== BEAT)
+    .filter(name => AUDIO.test(name) && name !== BEAT && name !== TANGO_BEAT)
   const isFor = (name: string, other: Dance) =>
     name.toLowerCase().startsWith(other)
   const song =
@@ -149,26 +157,40 @@ async function danceMusic($: EngineInterface, dance: Dance): Promise<string[]> {
       ? songs.find(name => !DANCE_NAMES.some(other => isFor(name, other)))
       : undefined)
 
-  if (dance === 'gol' && !song) return ['spd-say', '-w', '-l', 'es', 'gooool']
+  if (shot && !(song && isGoal(shot))) {
+    return ['spd-say', '-w', '-l', 'es', isGoal(shot) ? 'gooool' : 'uuuuh']
+  }
 
   return [
     'mpv',
     '--no-video',
     '--no-terminal',
-    `--length=${secondsOf(dance)}`,
+    `--length=${secondsOf(dance) - (shot ? SHOUT_SECONDS : 0)}`,
     ...(song ? [`--start=${SONG_START_SECONDS}`] : []),
-    `${folder}/${song ?? BEAT}`,
+    `${folder}/${song ?? (dance === 'tango' ? TANGO_BEAT : BEAT)}`,
   ]
 }
 
 let dances = 0
 let stopDance: (() => void) | undefined
 let dancing: Dance = 'nenemalo'
+let shooting: Shot | undefined
+
+// The one asked for by name, else any but the last one.
+function pickShot(asked: string): Shot {
+  const plain = (name: string) => name.trim().toLowerCase().replace('ñ', 'n')
+  const named = SHOTS.find(shot => plain(shot) === plain(asked))
+  if (named) return named
+  const others = SHOTS.filter(shot => shot !== shooting)
+
+  return others[Math.floor(Math.random() * others.length)] ?? 'angulo'
+}
 
 // Its own command again cuts it short; another dance's takes over.
 async function dance(
   $: EngineInterface,
   name: Dance,
+  args = '',
 ): Promise<CommandRunResult> {
   if (stopDance) {
     stopDance()
@@ -177,35 +199,42 @@ async function dance(
     }
   }
   dancing = name
+  const shot = name === 'gol' ? pickShot(args) : undefined
+  shooting = shot ?? shooting
 
   let music: AsyncGenerator<unknown, unknown> | undefined
   const stop = () => {
     if (stopDance !== stop) return
     stopDance = undefined
     timer.cancel()
+    shout?.cancel()
     void music?.return(undefined).catch(() => undefined)
     $.ui.invalidate('ui.render')
   }
   const timer = $.clock.after(secondsOf(name) * 1000, stop)
   stopDance = stop
   dances += 1
-  void tally($, name === 'gol' ? 'goals' : 'dances')
+  void tally($, !shot ? 'dances' : isGoal(shot) ? 'goals' : 'misses')
 
-  void (async () => {
-    const argv = await danceMusic($, name)
+  const play = async () => {
+    const argv = await danceMusic($, name, shot)
     if (stopDance !== stop) return
     const playing = $.process.spawn({ argv })
     music = playing
     for await (const _ of playing) {
       // Reading to the end is what keeps the player alive.
     }
-  })().catch(error =>
-    $.ui.log(`no music: ${String(error)}`, { to: 'debug' }),
-  )
+  }
+  const sound = () =>
+    void play().catch(error =>
+      $.ui.log(`no music: ${String(error)}`, { to: 'debug' }),
+    )
+  const shout = shot ? $.clock.after(SHOUT_SECONDS * 1000, sound) : undefined
+  if (!shot) sound()
   $.ui.invalidate('ui.render')
 
   return {
-    text: name === 'gol' ? '¡Goooool!' : '♪ ¡A bailar! ♪',
+    text: shot ? 'Acomoda la pelota, toma carrera…' : '♪ ¡A bailar! ♪',
     isTextDisplayOnly: true,
   }
 }
@@ -358,6 +387,7 @@ export const register: Register = on => {
         line('🔥', tally.asados, 'vuelta de asado', 'vueltas de asado'),
         line('🕺', tally.dances, 'baile', 'bailes'),
         line('⚽', tally.goals, 'gol', 'goles'),
+        line('🥅', tally.misses, 'gol errado', 'goles errados'),
       ].join('\n'),
       isTextDisplayOnly: true,
     }
@@ -411,7 +441,8 @@ export const register: Register = on => {
   on('command.run', { command: 'moonwalk' }, $ => dance($, 'moonwalk'))
   on('command.run', { command: 'robot' }, $ => dance($, 'robot'))
   on('command.run', { command: 'macarena' }, $ => dance($, 'macarena'))
-  on('command.run', { command: 'gol' }, $ => dance($, 'gol'))
+  on('command.run', { command: 'tango' }, $ => dance($, 'tango'))
+  on('command.run', { command: 'gol' }, ($, e) => dance($, 'gol', e.args))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || e.props.hasSurvey) {
@@ -436,14 +467,15 @@ export const register: Register = on => {
       // A prompt or a dance takes it off the screen: it picks up from there.
       const workedMs = workingSince === undefined ? 0 : now - workingSince
       if (workedMs >= MATE_AFTER_MS) isWide = true
-      const width = isWide ? WIDE_COLUMNS : COLUMNS
+      const left = !isWide ? 0 : bodyColumns >= COMPANY_COLUMNS ? TOGETHER : ALONE
+      const width = COLUMNS + left
       const props: MascotProps = {
         ...(await mascotProps($)),
         isLive: true,
         rows: 4,
         isGreeting: false,
         isWorking,
-        isWide,
+        left,
         workedMs,
         event,
       }
@@ -487,8 +519,8 @@ export const register: Register = on => {
         <Client
           key={`dancer-${dances}`}
           module="./dancer.tsx"
-          props={{ dance: dancing } satisfies DancerProps}
-          width={24}
+          props={{ dance: dancing, ...(shooting && { shot: shooting }) } satisfies DancerProps}
+          width={columnsOf(dancing)}
           height={6}
         />
       </Box>
@@ -511,7 +543,7 @@ export const register: Register = on => {
       rows,
       isGreeting: true,
       isWorking: false,
-      isWide: false,
+      left: 0,
       workedMs: 0,
       event: null,
     }

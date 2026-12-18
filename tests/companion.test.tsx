@@ -105,7 +105,7 @@ test('it sleeps when nothing happens, and work wakes it', async ($, on) => {
   await ui.unmount()
 })
 
-test('two minutes into the work it pours a mate, sips it and types on', async ($, on) => {
+test('two minutes into the work a round of mate, then it types on', async ($, on) => {
   world(on)
   const ui = await $.ui.mount(BAND)
   await $.prompt.submit(say('hola'))
@@ -116,10 +116,22 @@ test('two minutes into the work it pours a mate, sips it and types on', async ($
   expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
   await ui.advance(2500)
   expect(await look(ui)).toMatch(/█▀▀█[^]*▄▀▀▀/)
-  await ui.advance(5000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
-  await ui.advance(13_500)
+  // Then one for its companion, who says so.
+  await ui.advance(3500)
   expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
+  await ui.advance(2500)
+  expect(await look(ui)).toMatch(/▀▀▀▄/)
+  await ui.advance(3000)
+  expect(await look(ui)).toMatch(/¡rico!/)
+  await ui.advance(2000)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  await ui.advance(7000)
+  expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
+  // After a "gracias" it sits the next round out.
+  await ui.advance(31_500)
+  expect(await look(ui)).toMatch(/gracias/)
+  await ui.advance(15_000)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
 
   // The end of the work is still celebrated.
   await $.turn.complete({ reason: 'answer' } as never)
@@ -172,6 +184,19 @@ test('a sign over a prompt that waits on the person', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: /^ \? $|^\?$/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('with little room it has its mate alone', async ($, on) => {
+  world(on)
+  const narrow = { ...WORKING, bodyColumns: 50 }
+  const ui = await $.ui.mount({ ...BAND, props: narrow })
+  await $.prompt.submit(say('hola'))
+  await ui.redraw(narrow)
+  await ui.advance(121_000)
+  expect((await look(ui)).split('\n')[0]?.length).toBe(27)
+  await ui.advance(6000)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  await ui.unmount()
 })
 
 test('a mascot back from a prompt goes on from where the work was', async ($, on) => {

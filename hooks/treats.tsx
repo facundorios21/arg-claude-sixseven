@@ -3,9 +3,6 @@ import type { Scene } from './art'
 // What stands at the mascot's left as it has a mate or tends the asado. Each
 // letter is a whole cell wide and half a cell tall; see INKS in ./art.
 
-/** Cells the scenes take beside the mascot; the sip reaches one more, its face. */
-export const SCENE_COLUMNS = 14
-
 const POUR = [
   '........TTTT..',
   '.....kSTTttTT.',
@@ -49,6 +46,11 @@ export function sipScene(step: number): Scene {
   return SIP.map((row, y) =>
     y === 1 ? put(row, 7 + puff, 'v') : y === 2 ? put(row, 8 - puff, 'v') : row,
   )
+}
+
+/** The same, handed to the companion at the far side. */
+export function shareScene(step: number): Scene {
+  return sipScene(step).map(row => [...row].reverse().join(''))
 }
 
 // Ribs with their bones, and two chorizos: raw, then done.

@@ -6,7 +6,7 @@ Claude trabaja, se ceba unos mates y baila.
 
 ## Cómo se ve
 
-### Bailes y gol
+### Bailes
 
 <table>
   <tr>
@@ -18,7 +18,24 @@ Claude trabaja, se ceba unos mates y baila.
     <td align="center"><img src="docs/macarena.gif" width="312" alt="La mascota baila la macarena"><br><code>/macarena</code></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/gol.gif" width="312" alt="La mascota patea al arco y festeja el gol"><br><code>/gol</code></td>
+    <td align="center"><img src="docs/tango.gif" width="312" alt="La mascota, con sombrero, baila un tango con Claudia"><br><code>/tango</code>, con Claudia</td>
+  </tr>
+</table>
+
+### `/gol`
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/gol-angulo.gif" width="312" alt="La mete en el ángulo y lo festeja"><br><code>angulo</code></td>
+    <td align="center"><img src="docs/gol-chilena.gif" width="312" alt="Hace un gol de chilena"><br><code>chilena</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/gol-cano.gif" width="312" alt="El arquero salta y la pelota le pasa por abajo"><br><code>caño</code></td>
+    <td align="center"><img src="docs/gol-palo.gif" width="312" alt="La pelota pega en el palo y vuelve"><br><code>palo</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/gol-atajada.gif" width="312" alt="El arquero ataja la pelota"><br><code>atajada</code></td>
+    <td align="center"><img src="docs/gol-tribuna.gif" width="312" alt="La pelota se va por arriba del arco"><br><code>tribuna</code></td>
   </tr>
 </table>
 
@@ -26,8 +43,8 @@ Claude trabaja, se ceba unos mates y baila.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/mate.gif" width="348" alt="La mascota se ceba un mate y lo toma"><br>Más de 2 minutos: mate</td>
-    <td align="center"><img src="docs/asado.gif" width="348" alt="La mascota cocina un asado"><br>Más de 10 minutos: asado</td>
+    <td align="center"><img src="docs/mate.gif" width="400" alt="La mascota toma mate y le ceba uno a su compañero de boina"><br>Más de 2 minutos: ronda de mate</td>
+    <td align="center"><img src="docs/asado.gif" width="400" alt="La mascota cocina un asado"><br>Más de 10 minutos: asado</td>
   </tr>
 </table>
 
@@ -88,16 +105,18 @@ Para publicar una versión nueva hay que subir `version` en
 | `/moonwalk` | Se desliza para atrás de una punta a la otra. |
 | `/robot` | Baila duro como un robot, bip bop. |
 | `/macarena` | La macarena, con salto y giro. |
-| `/gol` | La clava en el ángulo y lo festeja. Dura 6 segundos. |
-| `/midia` | Lo que hizo hoy: tareas, subagentes, errores, mates, asados, bailes y goles. |
+| `/tango` | Un tango con Claudia: caminata, corte, giro y quebrada. |
+| `/gol` | Patea al arco, y a veces la erra. Para elegir la jugada: `/gol chilena`, `angulo`, `caño`, `palo`, `atajada` o `tribuna`. Dura 7 segundos. |
+| `/midia` | Lo que hizo hoy: tareas, subagentes, errores, mates, asados, bailes, goles y errados. |
 
 Cada baile dura 14,5 segundos. El mismo comando otra vez lo corta, y el de otro
 baile lo cambia.
 
 ## A qué reacciona
 
-- **Claude trabajando:** teclea. Si la tarea pasa de 2 minutos, se ceba un mate
-  cada 20 segundos y sigue tecleando. Desde los 10 minutos, hace un asado.
+- **Claude trabajando:** teclea. Si la tarea pasa de 2 minutos, arma una ronda
+  de mate cada 20 segundos con su compañero de boina, y sigue tecleando. Cuando el
+  compañero dice "gracias", se saltea una vuelta. Con menos de 60 columnas, toma solo. Desde los 10 minutos, hace un asado.
 - **Espera tu permiso o una respuesta:** levanta un cartel con "?".
 - **Subagentes trabajando:** un mini Claude por cada uno, hasta 5, y "+N" si
   hay más. Se van cuando terminan.
@@ -120,9 +139,10 @@ en Linux; no se probó en macOS ni en Windows.
   sistema dice "six seven".
 - Cada baile usa la canción de `music/` que empieza con su nombre, como
   `macarena.mp3`. `/nenemalo` también acepta cualquier otro nombre. Si no hay,
-  suena `base-original.wav`. `/gol` usa `gol.mp3` o la voz del sistema.
+  suena `base-original.wav`. `/tango` tiene su propia base,
+  `tango-original.wav`. `/gol` usa `gol.mp3` si entra, o la voz del sistema.
 
-La música base (`base-original.wav`) fue generada con Claude.
+La música base (`base-original.wav` y `tango-original.wav`) fue generada con Claude.
 
 ## Personalización
 

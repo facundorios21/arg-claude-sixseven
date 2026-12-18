@@ -3,17 +3,21 @@ import type { ClientModule, ClientSurface } from 'claude-code'
 import {
   AHEAD,
   BLUE,
+  FRIEND,
   GOLD,
   RED,
+  SCENE_COLUMNS,
   WHITE,
   draw,
   paintRows,
 } from './art'
-import type { Look, Picture } from './art'
-import { SCENE_COLUMNS, grillScene, pourScene, sipScene } from './treats'
+import type { Look, Picture, Pose } from './art'
+import { grillScene, pourScene, shareScene, sipScene } from './treats'
 
 export const COLUMNS = 13
-export const WIDE_COLUMNS = COLUMNS + SCENE_COLUMNS
+/** Cells at its left for a mate or an asado: alone, or with a companion. */
+export const ALONE = SCENE_COLUMNS
+export const TOGETHER = SCENE_COLUMNS + 9
 
 // Tweak these, in milliseconds.
 const SWAP_MS = 300 // each hand swap of the six seven
@@ -31,7 +35,8 @@ const SNORE_MS = 120_000 // then it sleeps on without moving
 export const MATE_AFTER_MS = 120_000 // of work without a pause
 const POUR_MS = 2400 // hot water into the mate
 const SIP_MS = 3600
-const MATE_EVERY_MS = 20_000 // from one mate to the next, typing in between
+const MATE_EVERY_MS = 20_000 // from one round to the next, typing in between
+const THANKS_MS = 2000
 const GRILL_AFTER_MS = 600_000 // of work: from then on an asado, not mates
 const GRILL_MS = 9000
 const GRILL_EVERY_MS = 20_000
@@ -50,8 +55,8 @@ export type MascotProps = {
   isNight: boolean
   /** Rows of its region: 4, and one more for the hat to hop with it. */
   rows: number
-  /** Whether its region has room at the left for a mate or an asado. */
-  isWide: boolean
+  /** Cells of its region at the left of it: 0, ALONE or TOGETHER. */
+  left: number
   /** Whether it waves as it appears. */
   isGreeting: boolean
   /** Whether Claude is at work: it types instead of resting. */
@@ -104,7 +109,7 @@ const ROLL: Look[] = [
 const handAt = (step: number) =>
   Math.floor((step * TICK_MS) / SWAP_MS) % 2 === 0 ? 'left' : 'right'
 
-type Shown = Mode | 'type' | 'pour' | 'sip' | 'grill'
+type Shown = Mode | 'type' | 'pour' | 'sip' | 'serve' | 'share' | 'thanks' | 'grill'
 
 /** What it posts as it starts one, to be counted. */
 export type MascotTreat = 'mates' | 'asados'
@@ -188,6 +193,7 @@ function pictureAt(mode: Shown, step: number, look: Look): Picture {
           })),
         ],
       }
+    case 'serve':
     case 'pour':
       return {
         pose: { arms: 'left', look: { x: -1, y: 0 } },
@@ -195,6 +201,14 @@ function pictureAt(mode: Shown, step: number, look: Look): Picture {
       }
     case 'sip':
       return { pose: { arms: 'rest', eyes: 'closed' }, scene: sipScene(step) }
+    case 'share':
+      return {
+        pose: { arms: 'rest', look: { x: -1, y: 0 } },
+        scene: shareScene(step),
+        sceneX: -1,
+      }
+    case 'thanks':
+      return { pose: { arms: 'rest', look: { x: -1, y: 0 } } }
     case 'grill':
       return {
         // It tends the fire, an arm up now and then.
@@ -220,6 +234,47 @@ function pictureAt(mode: Shown, step: number, look: Look): Picture {
     }
     case 'rest':
       return { pose: { arms: 'rest', look } }
+  }
+}
+
+// What the companion says as it hands the mate back. "Gracias" means no more
+// for now, so it sits the next round out.
+const WORDS = ['¡rico!', '¡qué rico!', 'gracias']
+const ROUNDS = WORDS.length + 1
+
+function companionAt(
+  mode: Shown,
+  step: number,
+  round: number,
+): Pick<Picture, 'partner' | 'marks'> {
+  const pose = (): Pose => {
+    switch (mode) {
+      case 'share':
+        return { arms: 'rest', eyes: 'closed' }
+      case 'six':
+      case 'party':
+        return { arms: handAt(step) }
+      case 'grill':
+        // Applause for the cook, once the meat is done.
+        return step >= 80 && step % 8 < 4
+          ? { arms: 'both', look: { x: 1, y: 0 } }
+          : { arms: 'rest', look: { x: 1, y: 1 } }
+      case 'thanks':
+        return { arms: 'right', look: { x: 1, y: 0 } }
+      default:
+        return { arms: 'rest', look: { x: 1, y: 0 } }
+    }
+  }
+  const word = mode === 'thanks' ? WORDS[round % ROUNDS] : undefined
+
+  return {
+    partner: {
+      ...pose(),
+      body: FRIEND,
+      wears: 'boina',
+      sway: -TOGETHER * 2,
+    },
+    ...(word && { marks: [{ x: 9 - TOGETHER, y: 0, text: word, color: GOLD }] }),
   }
 }
 
@@ -277,6 +332,14 @@ function advance(life: Life) {
   }
 }
 
+const roundOf = (life: Life) =>
+  Math.max(
+    0,
+    Math.floor(
+      (life.worked - ticks(MATE_AFTER_MS)) / ticks(MATE_EVERY_MS),
+    ),
+  )
+
 /** At work: typing and, once it has been a while, a mate or an asado. */
 function working(life: Life): [Shown, number] {
   const grilling = life.worked - ticks(GRILL_AFTER_MS)
@@ -287,10 +350,27 @@ function working(life: Life): [Shown, number] {
   }
   const since = life.worked - ticks(MATE_AFTER_MS)
   const step = since % ticks(MATE_EVERY_MS)
-  const pour = ticks(POUR_MS)
-  if (since < 0 || step >= pour + ticks(SIP_MS)) return ['type', life.step]
+  if (since < 0) return ['type', life.step]
 
-  return step < pour ? ['pour', step] : ['sip', step - pour]
+  const drinks = life.left === TOGETHER && roundOf(life) % ROUNDS < WORDS.length
+  const turns: [Shown, number][] = [
+    ['pour', ticks(POUR_MS)],
+    ['sip', ticks(SIP_MS)],
+    ...(drinks
+      ? ([
+          ['serve', ticks(POUR_MS)],
+          ['share', ticks(SIP_MS)],
+          ['thanks', ticks(THANKS_MS)],
+        ] as [Shown, number][])
+      : []),
+  ]
+  let left = step
+  for (const [mode, length] of turns) {
+    if (left < length) return [mode, left]
+    left -= length
+  }
+
+  return ['type', life.step]
 }
 
 /** The mode on screen: work, or at night a yawn, shows over the resting pose. */
@@ -304,11 +384,18 @@ function shown(life: Life): [Shown, number] {
     : [life.mode, life.step]
 }
 
-const keyOf = (life: Life) => {
+function pictureOf(life: Life): Picture {
   const [mode, step] = shown(life)
+  const picture = pictureAt(mode, step, life.look)
+  // Its region widens just after the first mate starts.
+  if (life.left === 0) return { ...picture, scene: undefined }
+  if (life.left !== TOGETHER) return picture
+  const { partner, marks = [] } = companionAt(mode, step, roundOf(life))
 
-  return JSON.stringify(pictureAt(mode, step, life.look))
+  return { ...picture, partner, marks: [...(picture.marks ?? []), ...marks] }
 }
+
+const keyOf = (life: Life) => JSON.stringify(pictureOf(life))
 
 function redraw(surface: Surface, life: Life) {
   life.frames += 1
@@ -374,7 +461,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
       count: props.count,
       isNight: props.isNight,
       isWorking: props.isWorking,
-      left: 0,
+      left: props.left,
       worked: ticks(props.workedMs),
       eventId: props.event?.id,
       frames: 0,
@@ -401,7 +488,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
   }
 
   life.isNight = props.isNight
-  life.left = props.isWide ? SCENE_COLUMNS : 0
+  life.left = props.left
   if (props.count !== life.count) {
     life.count = props.count
     if (props.count > 0 && props.count % 67 === 0) start(life, 'party')
@@ -422,11 +509,10 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
   const isStill = !props.isLive || surface.isMotionReduced
   const picture = isStill
     ? pictureAt('rest', 0, AHEAD)
-    : pictureAt(...shown(life), life.look)
+    : pictureOf(life)
 
   const cells = draw(
-    // Its region widens just after the scene starts.
-    props.isWide ? picture : { ...picture, scene: undefined },
+    picture,
     props.hasHat,
     props.rows,
     COLUMNS + life.left,
