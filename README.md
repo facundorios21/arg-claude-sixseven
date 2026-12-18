@@ -67,17 +67,17 @@ Claude trabaja, se ceba unos mates y baila.
 En el prompt de una sesión de Claude Code en la terminal:
 
 ```
-/plugin install six-seven --marketplace facundorios21/six-seven
+/plugin install six-seven --marketplace facundorios21/arg-claude-sixseven
 ```
 
 Desde una shell:
 
 ```
-claude plugin install six-seven --marketplace facundorios21/six-seven
+claude plugin install six-seven --marketplace facundorios21/arg-claude-sixseven
 ```
 
 En la app de escritorio: **+** junto al prompt, **Plugins**, **Add marketplace**
-con `facundorios21/six-seven` y después **Add plugin**. La mascota se dibuja solo
+con `facundorios21/arg-claude-sixseven` y después **Add plugin**. La mascota se dibuja solo
 en la terminal.
 
 ## Actualizaciones
