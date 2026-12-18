@@ -1,0 +1,5 @@
+{
+  "name": "six-seven-mods",
+  "owner": { "name": "facundorios21" },
+  "plugins": [{ "name": "six-seven", "source": "./" }]
+}

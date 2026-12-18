@@ -1,0 +1,359 @@
+import type { ClientModule, ClientSurface } from 'claude-code'
+
+import { AHEAD, BLUE, GOLD, RED, WHITE, draw, paintRows } from './art'
+import type { Look, Picture } from './art'
+
+const COLUMNS = 13
+
+// Tweak these, in milliseconds.
+const SWAP_MS = 300 // each hand swap of the six seven
+const GREETING_MS = 6700 // the six seven as the header appears
+const CLICK_MS = 3000 // the six seven after a click
+const DOUBLE_CLICK_MS = 450 // the longest gap between clicks that add up
+const DIZZY_MS = 2500
+const ANGRY_MS = 3000
+const PARTY_MS = 6700
+const OUCH_MS = 2500 // holding its head after a failed command
+const YAWN_MS = 1800
+const YAWN_EVERY_MS = 15_000 // at night, while awake
+const SLEEP_AFTER_MS = 60_000
+const SNORE_MS = 120_000 // then it sleeps on without moving
+
+// How many quick clicks in a row make it dizzy, then angry.
+const DIZZY_CLICKS = 5
+const ANGRY_CLICKS = 9
+
+const TICK_MS = 75
+const ticks = (ms: number) => Math.ceil(ms / TICK_MS)
+
+export type MascotProps = {
+  isLive: boolean
+  count: number
+  hasHat: boolean
+  isNight: boolean
+  /** Rows of its region: 4, and one more for the hat to hop with it. */
+  rows: number
+  /** Whether it waves as it appears. */
+  isGreeting: boolean
+  /** Whether Claude is at work: it types instead of resting. */
+  isWorking: boolean
+  /** The last thing to react to; a new `id` plays it. */
+  event: MascotEvent | null
+}
+
+export type MascotEvent = { id: number; mode: 'six' | 'ouch' }
+
+type Mode =
+  | 'greet'
+  | 'six'
+  | 'flip'
+  | 'dizzy'
+  | 'angry'
+  | 'party'
+  | 'ouch'
+  | 'yawn'
+  | 'rest'
+  | 'sleep'
+
+const LENGTH: Record<Mode, number> = {
+  greet: ticks(GREETING_MS),
+  six: ticks(CLICK_MS) + 6,
+  flip: 12,
+  dizzy: ticks(DIZZY_MS),
+  angry: ticks(ANGRY_MS),
+  party: ticks(PARTY_MS),
+  ouch: ticks(OUCH_MS),
+  yawn: ticks(YAWN_MS),
+  rest: ticks(SLEEP_AFTER_MS),
+  sleep: ticks(SNORE_MS),
+}
+
+// ---- What each mode looks like at each of its ticks.
+
+const HOP = [1, 2, 2, 2, 1, 0]
+const FLIP_SCALE = [1, 1, 0.5, -0.5, -1, -1, -1, -0.5, 0.5, 1, 1, 1]
+const FLIP_LIFT = [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0]
+const ROLL: Look[] = [
+  { x: -1, y: 0 },
+  { x: 0, y: -1 },
+  { x: 1, y: 0 },
+  { x: 0, y: 1 },
+]
+
+const handAt = (step: number) =>
+  Math.floor((step * TICK_MS) / SWAP_MS) % 2 === 0 ? 'left' : 'right'
+
+function pictureAt(mode: Mode | 'type', step: number, look: Look): Picture {
+  const beat = Math.floor(step / 2)
+
+  switch (mode) {
+    case 'greet':
+      return { pose: { arms: handAt(step), look } }
+    case 'six': {
+      const lift = HOP[step]
+
+      return lift === undefined
+        ? { pose: { arms: handAt(step - HOP.length), look } }
+        : { pose: { arms: 'both', look, lift } }
+    }
+    case 'flip':
+      return {
+        pose: {
+          arms: 'both',
+          scale: FLIP_SCALE[step] ?? 1,
+          lift: FLIP_LIFT[step] ?? 0,
+        },
+      }
+    case 'dizzy':
+      return {
+        pose: {
+          arms: 'rest',
+          look: ROLL[beat % 4] ?? AHEAD,
+          sway: [0, 1, 2, 1][beat % 4] ?? 0,
+        },
+        marks: [0, 4, 8].map(offset => ({
+          x: (beat + offset) % 12,
+          y: 0,
+          text: '*',
+          color: GOLD,
+        })),
+      }
+    case 'angry':
+      return {
+        pose: { arms: 'both', eyes: 'red', sway: step % 2 },
+        marks: [{ x: 10, y: 0, text: beat % 4 < 2 ? '#!' : '!#', color: RED }],
+      }
+    case 'party':
+      return {
+        pose: { arms: handAt(step), look, lift: beat % 4 === 0 ? 1 : 0 },
+        marks: [
+          { x: 10, y: 1, text: '67!', color: GOLD },
+          ...[GOLD, RED, BLUE, WHITE].map((color, index) => ({
+            x: (index * 5 + beat * 3) % COLUMNS,
+            y: (index + beat) % 4,
+            text: '*',
+            color,
+          })),
+        ],
+      }
+    case 'ouch':
+      return {
+        pose: {
+          arms: 'head',
+          eyes: 'closed',
+          hasMouth: true,
+          sway: [0, 1, 2, 1][beat % 4] ?? 0,
+        },
+        marks: [{ x: 11, y: 1, text: '!!', color: RED }],
+      }
+    case 'type':
+      return {
+        pose: {
+          arms: beat % 2 === 0 ? 'tap' : 'rest',
+          look: look === AHEAD ? { x: 1, y: 1 } : look,
+        },
+        marks: [
+          { x: 12, y: 2, text: '/', color: 'inactive' },
+          ...[0, 1, 2].map(key => ({
+            x: 9 + key,
+            y: 3,
+            text: '▀',
+            color: key === (beat * 2) % 3 ? BLUE : 'inactive',
+          })),
+        ],
+      }
+    case 'yawn':
+      return { pose: { arms: 'both', eyes: 'closed', hasMouth: true } }
+    case 'sleep': {
+      const snore = Math.floor(step / 8) % 4
+
+      return {
+        pose: { arms: 'rest', eyes: 'closed' },
+        marks: [
+          { x: 10, y: 2, text: 'z', color: 'inactive' },
+          { x: 11, y: 1, text: 'z', color: 'inactive' },
+          { x: 12, y: 0, text: 'Z', color: 'inactive' },
+        ].slice(0, snore),
+      }
+    }
+    case 'rest':
+      return { pose: { arms: 'rest', look } }
+  }
+}
+
+// ---- What each instance is doing: kept beside it, as its timer moves it on.
+
+type Surface = ClientSurface<number>
+type Life = {
+  mode: Mode
+  step: number
+  look: Look
+  clicks: number
+  sinceClick: number
+  sinceYawn: number
+  count: number
+  isNight: boolean
+  isWorking: boolean
+  eventId: number | undefined
+  frames: number
+  stop?: () => void
+}
+
+const lives = new WeakMap<Surface, Life>()
+
+function start(life: Life, mode: Mode) {
+  life.mode = mode
+  life.step = 0
+}
+
+function advance(life: Life) {
+  life.step += 1
+  life.sinceClick += 1
+  life.sinceYawn += 1
+
+  if (life.step >= LENGTH[life.mode]) {
+    if (life.mode === 'sleep') {
+      life.stop?.()
+      life.stop = undefined
+    } else {
+      const isIdle = life.mode === 'rest' && !life.isWorking
+      start(life, isIdle ? 'sleep' : 'rest')
+    }
+  }
+  if (
+    life.isNight &&
+    life.mode === 'rest' &&
+    life.sinceYawn >= ticks(YAWN_EVERY_MS)
+  ) {
+    // A yawn does not put off falling asleep.
+    life.sinceYawn = 0
+  }
+}
+
+/** The mode on screen: work, or at night a yawn, shows over the resting pose. */
+function shown(life: Life): [Mode | 'type', number] {
+  if (life.isWorking && life.mode === 'rest') return ['type', life.step]
+
+  return life.isNight &&
+    life.mode === 'rest' &&
+    life.sinceYawn < LENGTH.yawn
+    ? ['yawn', life.sinceYawn]
+    : [life.mode, life.step]
+}
+
+const keyOf = (life: Life) => {
+  const [mode, step] = shown(life)
+
+  return JSON.stringify(pictureAt(mode, step, life.look))
+}
+
+function redraw(surface: Surface, life: Life) {
+  life.frames += 1
+  surface.setState(life.frames)
+}
+
+function run(surface: Surface, life: Life) {
+  life.stop ??= surface.every(TICK_MS, () => {
+    const before = keyOf(life)
+    advance(life)
+    if (keyOf(life) !== before) redraw(surface, life)
+  })
+}
+
+function click(surface: Surface, life: Life) {
+  life.clicks =
+    life.sinceClick <= ticks(DOUBLE_CLICK_MS) ? life.clicks + 1 : 1
+  life.sinceClick = 0
+  surface.post({ clicks: life.clicks })
+
+  if (life.mode !== 'party') {
+    const mode =
+      life.clicks >= ANGRY_CLICKS
+        ? 'angry'
+        : life.clicks >= DIZZY_CLICKS
+          ? 'dizzy'
+          : life.clicks >= 2
+            ? 'flip'
+            : 'six'
+    // More clicks keep a flip, a daze or a rage going.
+    if (mode === 'six' || mode !== life.mode) start(life, mode)
+    else if (mode !== 'flip') life.step %= 8
+  }
+}
+
+function lookAt(x: number, y: number, rows: number): Look {
+  const row = y - (rows - 3)
+
+  return {
+    x: x < 3 ? -1 : x > 5 ? 1 : 0,
+    y: row < 0 ? -1 : row > 0 ? 1 : 0,
+  }
+}
+
+const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
+  const { Box, Text } = surface.elements
+  let life = lives.get(surface)
+
+  if (!life) {
+    const born: Life = {
+      mode: props.isGreeting ? 'greet' : 'rest',
+      step: 0,
+      look: AHEAD,
+      clicks: 0,
+      sinceClick: Infinity,
+      sinceYawn: ticks(YAWN_EVERY_MS),
+      count: props.count,
+      isNight: props.isNight,
+      isWorking: props.isWorking,
+      eventId: props.event?.id,
+      frames: 0,
+    }
+    life = born
+    lives.set(surface, born)
+
+    if (props.isLive) {
+      run(surface, born)
+      surface.onPointer(event => {
+        born.look =
+          event.type === 'leave' ? AHEAD : lookAt(event.x, event.y, props.rows)
+        if (event.type === 'down' && event.button === 'left') {
+          click(surface, born)
+        } else if (born.mode === 'sleep' && event.type !== 'leave') {
+          start(born, 'rest')
+        } else if (born.mode === 'rest') {
+          born.step = 0
+        }
+        run(surface, born)
+        redraw(surface, born)
+      })
+    }
+  }
+
+  life.isNight = props.isNight
+  if (props.count !== life.count) {
+    life.count = props.count
+    if (props.count > 0 && props.count % 67 === 0) start(life, 'party')
+  }
+
+  if (props.isWorking !== life.isWorking) {
+    life.isWorking = props.isWorking
+    // Work wakes it; when work ends, its minute awake starts over.
+    if (life.mode === 'rest' || life.mode === 'sleep') start(life, 'rest')
+  }
+  if (props.event && props.event.id !== life.eventId) {
+    life.eventId = props.event.id
+    if (life.mode !== 'party') start(life, props.event.mode)
+  }
+  if (props.isLive && life.mode !== 'sleep') run(surface, life)
+
+  const isStill = !props.isLive || surface.isMotionReduced
+  const picture = isStill
+    ? pictureAt('rest', 0, AHEAD)
+    : pictureAt(...shown(life), life.look)
+
+  const cells = draw(picture, props.hasHat, props.rows, COLUMNS)
+
+  return <Box flexDirection="column">{paintRows(cells, { Text })}</Box>
+}
+
+export default Mascot

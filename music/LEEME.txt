@@ -1,0 +1,4 @@
+Poné acá tu canción (mp3, wav, ogg, opus, flac o m4a) para /nenemalo.
+Suena desde el principio, hasta 14,5 segundos. Para una canción entera, cambiá
+SONG_START_SECONDS en hooks/register.tsx (por ejemplo, a 30).
+Mientras no haya ninguna, suena base-original.wav.

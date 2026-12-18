@@ -1,0 +1,78 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+const BAND = {
+  plugin: 'six-seven',
+  surface: 'terminal',
+  component: 'AbovePrompt',
+  requestId: 'above-prompt',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 12,
+    bodyColumns: 90,
+    scroll: { offset: 0, bodyRows: 12 },
+    view: {},
+  },
+} as const
+
+function world(on: On, files: string) {
+  const played: string[][] = []
+  const clock = mock.clock(on)
+  on('process.run', () => ({
+    value: {
+      exitCode: 0,
+      stdout: files,
+      stderr: '',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  }))
+  on('process.spawn', async function* (_, e) {
+    played.push([...e.argv])
+    return { value: { code: 0, signal: null } }
+  })
+  return { played, clock }
+}
+const RUN = {
+  command: 'nenemalo',
+  args: '',
+  origin: { kind: 'composer' },
+  presentation: { isFullscreen: false, columns: 90 },
+} as const
+
+test('/nenemalo dances to the song from its start, then leaves', async ($, on) => {
+  const { played, clock } = world(on, 'LEEME.txt\nbase-original.wav\nnene.mp3\n')
+  const ui = await $.ui.mount(BAND)
+  const art = async (key: string) =>
+    (await ui.find({ type: 'Box', in: key }))?.text
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+
+  expect((await $.command.run(RUN)).text).toMatch(/bailar/)
+  expect(await ui.find({ type: 'Client' })).toBeDefined()
+  const shots = new Set<string | undefined>()
+  for (let i = 0; i < 136; i++) {
+    shots.add(await art('dancer-1'))
+    await ui.advance(75)
+  }
+  expect(shots.size > 30).toBe(true)
+  expect(played[0]?.includes('--start=0')).toBe(true)
+  expect(played[0]?.at(-1)).toMatch(/\/music\/nene\.mp3$/)
+
+  await clock.advance(14_500)
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('with no song, the beat plays; running it again stops', async ($, on) => {
+  const { played } = world(on, 'LEEME.txt\nbase-original.wav\n')
+  const ui = await $.ui.mount(BAND)
+  await $.command.run(RUN)
+  expect(await ui.find({ type: 'Client' })).toBeDefined()
+  expect(played[0]?.at(-1)).toMatch(/base-original\.wav$/)
+  expect(played[0]?.includes('--start=0')).toBe(false)
+  expect((await $.command.run(RUN)).text).toMatch(/cortó/)
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+})
