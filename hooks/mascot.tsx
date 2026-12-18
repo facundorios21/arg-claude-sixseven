@@ -12,10 +12,17 @@ import {
   paintRows,
 } from './art'
 import type { Look, Picture, Pose } from './art'
-import { grillScene, pourScene, shareScene, sipScene } from './treats'
+import {
+  errorScene,
+  grillScene,
+  laptopScene,
+  pourScene,
+  shareScene,
+  sipScene,
+} from './treats'
 
 export const COLUMNS = 13
-/** Cells at its left for a mate or an asado: alone, or with a companion. */
+/** Cells at its left for what it works on: alone, or with its companion. */
 export const ALONE = SCENE_COLUMNS
 export const TOGETHER = SCENE_COLUMNS + 9
 
@@ -173,25 +180,17 @@ function pictureAt(mode: Shown, step: number, look: Look): Picture {
           arms: 'head',
           eyes: 'closed',
           hasMouth: true,
-          sway: [0, 1, 2, 1][beat % 4] ?? 0,
+          sway: beat % 4 < 2 ? 0 : 2,
         },
         marks: [{ x: 11, y: 1, text: '!!', color: RED }],
       }
     case 'type':
       return {
         pose: {
-          arms: beat % 2 === 0 ? 'tap' : 'rest',
-          look: look === AHEAD ? { x: 1, y: 1 } : look,
+          arms: beat % 2 === 0 ? 'type' : 'rest',
+          look: look === AHEAD ? { x: -1, y: 1 } : look,
         },
-        marks: [
-          { x: 12, y: 2, text: '/', color: 'inactive' },
-          ...[0, 1, 2].map(key => ({
-            x: 9 + key,
-            y: 3,
-            text: '▀',
-            color: key === (beat * 2) % 3 ? BLUE : 'inactive',
-          })),
-        ],
+        scene: laptopScene(step),
       }
     case 'serve':
     case 'pour':
@@ -387,8 +386,13 @@ function shown(life: Life): [Shown, number] {
 function pictureOf(life: Life): Picture {
   const [mode, step] = shown(life)
   const picture = pictureAt(mode, step, life.look)
-  // Its region widens just after the first mate starts.
+  // Its region may have no room for it.
   if (life.left === 0) return { ...picture, scene: undefined }
+  // The laptop stays on its desk whatever else happens during the work.
+  if (!picture.scene && life.isWorking && mode !== 'thanks') {
+    picture.scene =
+      mode === 'ouch' ? errorScene(step) : laptopScene(life.worked)
+  }
   if (life.left !== TOGETHER) return picture
   const { partner, marks = [] } = companionAt(mode, step, roundOf(life))
 

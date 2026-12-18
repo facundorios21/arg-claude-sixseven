@@ -9,6 +9,8 @@ const SPRITE_HEIGHT = HAT_HEIGHT + BODY_HEIGHT
 const QUADRANTS = ' ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█'
 
 export const BLACK = '#000000'
+// Eyes shut: a thin line, where the cell allows it.
+const SHUT = 'shut'
 export const RED = '#e03131'
 export const WHITE = '#ffffff'
 export const GOLD = '#ffd43b'
@@ -37,12 +39,13 @@ const ARMS = {
   left: ['▗▟█████▌ ', ' ▜██████▖'],
   right: [' ▐█████▙▖', '▗██████▛ '],
   tap: [' ▐█████▌ ', '▝▜██████▖'],
+  type: [' ▐█████▌ ', '▗██████▛▘'],
   head: ['▐███████▌', ' ▜█████▛ '],
   out: [' ▐█████▌ ', '▀███████▀'],
   hips: [' ▐█████▌ ', ' ▟█████▙ '],
 } as const
 
-type Pixel = string | undefined
+export type Pixel = string | undefined
 export type Look = { x: number; y: number }
 export type Pose = {
   arms: keyof typeof ARMS
@@ -104,6 +107,9 @@ const INKS: Record<string, string> = {
   F: '#ff922b',
   e: RED,
   v: '#868e96', // smoke
+  D: '#10162f', // a screen, and the code on it
+  p: PINK,
+  K: '#343a40',
 }
 
 export const AHEAD: Look = { x: 0, y: 0 }
@@ -135,7 +141,7 @@ function sprite(pose: Pose, hasHat: boolean): Pixel[][] {
 
   const { x, y } = pose.look ?? AHEAD
   if (pose.eyes === 'closed') {
-    for (const eye of [4, 5, 12, 13]) paint(eye, 1, BLACK)
+    for (const eye of [4, 5, 12, 13]) paint(eye, 1, SHUT)
   } else if (pose.eyes === 'shades') {
     // Only on the body, so they go out of sight past its edges.
     const wear = (x: number, y: number) => {
@@ -178,7 +184,16 @@ function sprite(pose: Pose, hasHat: boolean): Pixel[][] {
 
 type Cell = { text: string; color?: string; backgroundColor?: string }
 
-function cellOf(pixels: Pixel[]): Cell {
+/** One cell from its four pixels: the top two, then the bottom two. */
+export function cellOf(pixels: Pixel[]): Cell {
+  if (pixels.includes(SHUT)) {
+    const [lid, other, ...line] = pixels
+    if (lid && lid === other && lid !== SHUT && line.every(it => it === SHUT)) {
+      return { text: '▂', color: BLACK, backgroundColor: lid }
+    }
+
+    return cellOf(pixels.map(pixel => (pixel === SHUT ? BLACK : pixel)))
+  }
   const painted = pixels.filter(pixel => pixel !== undefined)
   const color = BODIES.find(body => painted.includes(body)) ?? painted[0]
   if (color === undefined) return { text: ' ' }
@@ -222,7 +237,7 @@ function stand(pose: Pose, hasHat: boolean, rows: number, left: number) {
       const pair = 4 + (y - top - 3) * side
       const [one, two] = [row?.[pair * 2], row?.[pair * 2 + 1]]
 
-      return one === BLACK ? one : (two ?? one)
+      return one === BLACK || one === SHUT ? BLACK : (two ?? one)
     }
     const down = ((y - top - center) * side) / scale
 

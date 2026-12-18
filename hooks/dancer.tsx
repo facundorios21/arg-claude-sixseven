@@ -263,7 +263,7 @@ function golAt(shot: Shot, step: number): Picture {
         arms: 'head',
         eyes: 'closed',
         hasMouth: true,
-        sway: 5 + ([0, 1, 2, 1][beat % 4] ?? 0),
+        sway: beat % 2 === 0 ? 4 : 6,
       },
       marks: [{ x: 1, y: 0, text: shout, color: RED }, landed, ...NET],
       ...keeper({ arms: beat % 2 === 0 ? 'both' : 'out' }),

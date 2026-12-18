@@ -43,6 +43,10 @@ Claude trabaja, se ceba unos mates y baila.
 
 <table>
   <tr>
+    <td align="center"><img src="docs/teclea.gif" width="400" alt="La mascota escribe código en su notebook"><br>Claude trabajando</td>
+    <td align="center"><img src="docs/falla.gif" width="400" alt="La mascota se agarra la cabeza y la pantalla se pone roja"><br>Falla un comando</td>
+  </tr>
+  <tr>
     <td align="center"><img src="docs/mate.gif" width="400" alt="La mascota toma mate y le ceba uno a su compañero de boina"><br>Más de 2 minutos: ronda de mate</td>
     <td align="center"><img src="docs/asado.gif" width="400" alt="La mascota cocina un asado"><br>Más de 10 minutos: asado</td>
   </tr>
@@ -51,8 +55,7 @@ Claude trabaja, se ceba unos mates y baila.
 <table>
   <tr>
     <td align="center"><img src="docs/six-seven.gif" width="180" alt="La mascota sube y baja los brazos"><br>Six seven</td>
-    <td align="center"><img src="docs/teclea.gif" width="180" alt="La mascota teclea"><br>Claude trabajando</td>
-    <td align="center"><img src="docs/subagentes.gif" width="180" alt="Tres mini Claudes moviéndose"><br>Subagentes</td>
+    <td align="center"><img src="docs/subagentes.gif" width="180" alt="Tres mini Claudes con casco, trabajando"><br>Subagentes</td>
     <td align="center"><img src="docs/duerme.gif" width="180" alt="La mascota duerme"><br>Un minuto sin actividad</td>
   </tr>
   <tr>
@@ -114,14 +117,14 @@ baile lo cambia.
 
 ## A qué reacciona
 
-- **Claude trabajando:** teclea. Si la tarea pasa de 2 minutos, arma una ronda
-  de mate cada 20 segundos con su compañero de boina, y sigue tecleando. Cuando el
+- **Claude trabajando:** programa en su notebook. Si la tarea pasa de 2 minutos, arma una ronda
+  de mate cada 20 segundos con su compañero de boina, y sigue programando. Cuando el
   compañero dice "gracias", se saltea una vuelta. Con menos de 60 columnas, toma solo. Desde los 10 minutos, hace un asado.
 - **Espera tu permiso o una respuesta:** levanta un cartel con "?".
-- **Subagentes trabajando:** un mini Claude por cada uno, hasta 5, y "+N" si
+- **Subagentes trabajando:** un mini Claude con casco por cada uno, hasta 5, y "+N" si
   hay más. Se van cuando terminan.
 - **Claude termina de responder, o escribís "67" o "six seven":** hace el gesto.
-- **Falla un comando de Bash:** se agarra la cabeza.
+- **Falla un comando de Bash:** se agarra la cabeza, con la pantalla en rojo.
 - **Un minuto sin actividad:** se duerme. De 0 a 6 h, además bosteza.
 - **Clics:** 1 hace el gesto, 2 a 4 seguidos una voltereta, 5 a 8 la marean y
   9 o más la enojan. Cada 67 clics acumulados hay fiesta.
@@ -163,6 +166,6 @@ Cloná el repositorio, editá el código y probalo con
 | Tiempos y cantidad de clics | Las constantes al principio de `hooks/mascot.tsx` |
 | Cada cuánto toma mate | `MATE_AFTER_MS` y `MATE_EVERY_MS` en `hooks/mascot.tsx` |
 | Cuándo arranca el asado | `GRILL_AFTER_MS` en `hooks/mascot.tsx` |
-| Dibujos del mate y el asado | `hooks/treats.tsx`, y sus colores en `INKS` de `hooks/art.tsx` |
+| Dibujos de la notebook, el mate y el asado | `hooks/treats.tsx`, y sus colores en `INKS` de `hooks/art.tsx` |
 | Pasos de baile | `DANCES` en `hooks/dancer.tsx` |
 | Reacciones, comandos y sonido | `hooks/register.tsx` |

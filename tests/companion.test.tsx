@@ -96,7 +96,7 @@ test('it sleeps when nothing happens, and work wakes it', async ($, on) => {
   const ui = await $.ui.mount(BAND)
   await $.prompt.submit(say('hola'))
   await ui.advance(400_000)
-  expect(await look(ui)).toMatch(/▐▀███▀▌/)
+  expect(await look(ui)).toMatch(/▐▂███▂▌/)
   await ui.redraw(WORKING)
   expect(await look(ui)).toMatch(/▀▀▀/)
   const before = await look(ui)
@@ -111,7 +111,7 @@ test('two minutes into the work a round of mate, then it types on', async ($, on
   await $.prompt.submit(say('hola'))
   await ui.redraw(WORKING)
   await ui.advance(115_000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  expect(await look(ui)).toMatch(/█▀{8}█/)
   await ui.advance(6000)
   expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
   await ui.advance(2500)
@@ -124,14 +124,14 @@ test('two minutes into the work a round of mate, then it types on', async ($, on
   await ui.advance(3000)
   expect(await look(ui)).toMatch(/¡rico!/)
   await ui.advance(2000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  expect(await look(ui)).toMatch(/█▀{8}█/)
   await ui.advance(7000)
   expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
   // After a "gracias" it sits the next round out.
   await ui.advance(31_500)
   expect(await look(ui)).toMatch(/gracias/)
   await ui.advance(15_000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  expect(await look(ui)).toMatch(/█▀{8}█/)
 
   // The end of the work is still celebrated.
   await $.turn.complete({ reason: 'answer' } as never)
@@ -142,7 +142,24 @@ test('two minutes into the work a round of mate, then it types on', async ($, on
   // A new task starts over.
   await ui.redraw(WORKING)
   await ui.advance(10_000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  expect(await look(ui)).toMatch(/█▀{8}█/)
+  await ui.unmount()
+})
+
+test('a command that fails at work turns the laptop red', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAND)
+  await $.prompt.submit(say('hola'))
+  await ui.redraw(WORKING)
+  await ui.advance(1500)
+  const typing = await look(ui)
+  await $.tool.call({ tool: 'Bash', command: 'false' })
+  await ui.advance(150)
+  // It holds its head, and the laptop is still there.
+  expect(await look(ui)).toMatch(/█▀{8}█[^]*▂/)
+  expect((await look(ui)) === typing).toBe(false)
+  await ui.advance(3000)
+  expect((await look(ui)).includes('▂')).toBe(false)
   await ui.unmount()
 })
 
@@ -166,7 +183,7 @@ test('ten minutes into the work the mates give way to an asado', async ($, on) =
   for (let i = 0; i < 301; i++) await ui.advance(2000)
   expect(await look(ui)).toMatch(/█▀██▀█[^]*▀{14}/)
   await ui.advance(10_000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  expect(await look(ui)).toMatch(/█▀{8}█/)
   const { text } = await $.command.run({ ...MASCOTA, command: 'midia' })
   expect(text).toMatch(/🧉 24 mates/)
   expect(text).toMatch(/🔥 1 vuelta de asado/)
@@ -195,7 +212,7 @@ test('with little room it has its mate alone', async ($, on) => {
   await ui.advance(121_000)
   expect((await look(ui)).split('\n')[0]?.length).toBe(27)
   await ui.advance(6000)
-  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
+  expect(await look(ui)).toMatch(/█▀{8}█/)
   await ui.unmount()
 })
 
@@ -226,7 +243,7 @@ test('a small Claude for each subagent at work', async ($, on) => {
   const ui = await $.ui.mount(BAND)
   const minis = async () =>
     (await ui.find({ type: 'Box', in: 'minis' }).catch(() => undefined))?.text ?? ''
-  const heads = async () => (await minis()).match(/▛█▜/g)?.length ?? 0
+  const heads = async () => (await minis()).match(/▛██▜|▙██▟/g)?.length ?? 0
   await $.prompt.submit(say('hola'))
   expect(await heads()).toBe(0)
   running = 2

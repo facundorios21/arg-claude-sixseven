@@ -6,12 +6,12 @@ import type { DancerProps, Shot } from './dancer'
 import { SHOTS, columnsOf, isGoal } from './dancer'
 import { ALONE, COLUMNS, MATE_AFTER_MS, TOGETHER } from './mascot'
 import type { MascotEvent, MascotProps, MascotTreat } from './mascot'
+import { MINI_ROWS, MINI_WIDTH } from './minis'
 import type { MinisProps } from './minis'
 import { audioIn, play, say } from './sound'
 
-// The small Claudes: how many at most, and the cells each takes.
+// The small Claudes: how many at most, and the cells for the count of the rest.
 const MOST_MINIS = 5
-const MINI_WIDTH = 6
 const MORE_WIDTH = 4
 
 // Over a prompt that waits on the person. Only still pictures go there.
@@ -28,6 +28,7 @@ const BEAT = 'base-original.wav'
 const TANGO_BEAT = 'tango-original.wav'
 // A companion joins the mates only where the prompt is this wide.
 const COMPANY_COLUMNS = 60
+const DESK_COLUMNS = 30 // and it has its laptop out from this many on
 
 /** Plays the first audio file in sounds/, else has the system voice say it. */
 async function playSound($: EngineInterface) {
@@ -459,7 +460,12 @@ export const register: Register = on => {
       // A prompt or a dance takes it off the screen: it picks up from there.
       const workedMs = workingSince === undefined ? 0 : now - workingSince
       if (workedMs >= MATE_AFTER_MS) isWide = true
-      const left = !isWide ? 0 : bodyColumns >= COMPANY_COLUMNS ? TOGETHER : ALONE
+      const left =
+        !isWorking || bodyColumns < DESK_COLUMNS
+          ? 0
+          : isWide && bodyColumns >= COMPANY_COLUMNS
+            ? TOGETHER
+            : ALONE
       const width = COLUMNS + left
       const props: MascotProps = {
         ...(await mascotProps($)),
@@ -490,7 +496,7 @@ export const register: Register = on => {
               module="./minis.tsx"
               props={minis}
               width={shown * MINI_WIDTH + (minis.more > 0 ? MORE_WIDTH : 0)}
-              height={2}
+              height={MINI_ROWS}
             />
           ) : (
             ''
