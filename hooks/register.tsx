@@ -36,15 +36,17 @@ async function playSound($: EngineInterface) {
   const { signal } = new AbortController()
 
   await (file
-    ? play($, `sounds/${file}`, { seconds: 10 }, signal)
+    ? play($, file.path, { seconds: 10 }, signal)
     : say($, 'six seven', 'en', signal))
 }
 
 // Where in the person's own file the dance starts (0: the file is already cut
-// to the chorus), and how long it lasts.
+// to the chorus). It lasts as long as the music does.
 const SONG_START_SECONDS = 0
-const DANCE_SECONDS = 14.5
-const GOL_SECONDS = 7
+const SILENT_SECONDS = 14.5 // a dance with no sound to follow
+const HEARD_SECONDS = 2 // music over before this was not heard at all
+const MOST_SECONDS = 600
+const GOL_SECONDS = 7 // at the least: a longer song of yours goes on
 const SHOUT_SECONDS = 2.1 // until the shot is decided: no sound gives it away
 
 type Dance = DancerProps['dance']
@@ -56,8 +58,6 @@ const DANCES: Record<Dance, string> = {
   tango: 'Claude baila un tango con Claudia',
   gol: 'Claude patea al arco, y a veces la mete',
 }
-const secondsOf = (dance: Dance) =>
-  dance === 'gol' ? GOL_SECONDS : DANCE_SECONDS
 const DANCE_NAMES = Object.keys(DANCES) as Dance[]
 
 // What /midia counts, from midnight on, in every session together.
@@ -148,14 +148,14 @@ async function playMusic(
   signal: AbortSignal,
 ) {
   const songs = (await audioIn($, 'music')).filter(
-    name => name !== BEAT && name !== TANGO_BEAT,
+    ({ name }) => name !== BEAT && name !== TANGO_BEAT,
   )
-  const isFor = (name: string, other: Dance) =>
+  const isFor = ({ name }: { name: string }, other: Dance) =>
     name.toLowerCase().startsWith(other)
   const song =
-    songs.find(name => isFor(name, dance)) ??
+    songs.find(song => isFor(song, dance)) ??
     (dance === 'nenemalo'
-      ? songs.find(name => !DANCE_NAMES.some(other => isFor(name, other)))
+      ? songs.find(song => !DANCE_NAMES.some(other => isFor(song, other)))
       : undefined)
 
   if (shot && !(song && isGoal(shot))) {
@@ -164,11 +164,9 @@ async function playMusic(
 
   return play(
     $,
-    `music/${song ?? (dance === 'tango' ? TANGO_BEAT : BEAT)}`,
-    {
-      seconds: secondsOf(dance) - (shot ? SHOUT_SECONDS : 0),
-      start: song ? SONG_START_SECONDS : 0,
-    },
+    song?.path ??
+      `${$.plugin.root}/music/${dance === 'tango' ? TANGO_BEAT : BEAT}`,
+    { start: song ? SONG_START_SECONDS : 0 },
     signal,
   )
 }
@@ -213,15 +211,28 @@ async function dance(
     music.abort()
     $.ui.invalidate('ui.render')
   }
-  const timer = $.clock.after(secondsOf(name) * 1000, stop)
+  let timer = $.clock.after(MOST_SECONDS * 1000, stop)
   stopDance = stop
   dances += 1
   void tally($, !shot ? 'dances' : isGoal(shot) ? 'goals' : 'misses')
 
+  const begun = await $.clock.now()
+  // It leaves with the music; a goal, not before its celebration is over.
   const sound = () =>
-    void playMusic($, name, shot, music.signal).catch(error =>
-      $.ui.log(`no music: ${String(error)}`, { to: 'debug' }),
-    )
+    void playMusic($, name, shot, music.signal)
+      .catch(error => $.ui.log(`no music: ${String(error)}`, { to: 'debug' }))
+      .then(async () => {
+        const elapsed = ((await $.clock.now()) - begun) / 1000
+        if (stopDance !== stop) return
+        const least = shot
+          ? GOL_SECONDS
+          : elapsed < HEARD_SECONDS
+            ? SILENT_SECONDS
+            : 0
+        timer.cancel()
+        if (elapsed >= least) stop()
+        else timer = $.clock.after((least - elapsed) * 1000, stop)
+      })
   const shout = shot ? $.clock.after(SHOUT_SECONDS * 1000, sound) : undefined
   if (!shot) sound()
   $.ui.invalidate('ui.render')

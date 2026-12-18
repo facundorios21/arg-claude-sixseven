@@ -1,8 +1,10 @@
+Mejor en ~/.claude/six-seven/music/: ahí las actualizaciones no borran nada.
+
 Poné acá tus canciones (mp3, wav, ogg, opus, flac o m4a). Cada baile usa la que
 empieza con su nombre: moonwalk.mp3, robot.mp3, macarena.mp3, tango.mp3 o nenemalo.mp3.
 /nenemalo también acepta una canción con cualquier otro nombre.
-Suenan desde el principio, hasta 14,5 segundos. Para cambiarlo, editá
-SONG_START_SECONDS en hooks/register.tsx (por ejemplo, a 30).
-/gol usa gol.mp3 cuando entra, hasta 5 segundos desde que se define la jugada; si
-no está, lo grita la voz del sistema, que también lamenta los errados.
+El baile dura lo que dure la canción. Suena desde el principio; para que empiece
+más adelante, editá SONG_START_SECONDS en hooks/register.tsx (por ejemplo, a 30).
+/gol usa gol.mp3 cuando entra, desde que se define la jugada; si no está, lo
+grita la voz del sistema, que también lamenta los errados.
 Si un baile no tiene canción, suena base-original.wav (o tango-original.wav en /tango).

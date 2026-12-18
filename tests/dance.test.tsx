@@ -73,6 +73,35 @@ test('with no song, the beat plays; running it again stops', async ($, on) => {
   await ui.unmount()
 })
 
+test('a dance lasts as long as its song', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.store(on)
+  on('session.info', () => ({ value: { platform: 'linux' } }) as never)
+  on('fs.list', () => ({
+    value: [{ name: 'tango.mp3', kind: 'file', size: 1, mtimeMs: 0, isLink: false }],
+  }) as never)
+  let argv: readonly string[] = []
+  let end = () => {}
+  on('process.spawn', async function* (_, e) {
+    argv = e.argv
+    await new Promise<void>(resolve => (end = resolve))
+    return { value: { code: 0, signal: null } }
+  })
+  const ui = await $.ui.mount(BAND)
+  for (const seconds of [5, 95]) {
+    await $.command.run({ ...RUN, command: 'tango' })
+    await ui.advance(75)
+    expect(argv.some(arg => arg.startsWith('--length'))).toBe(false)
+    await clock.advance(seconds * 1000)
+    expect(await ui.find({ type: 'Client' })).toBeDefined()
+    end()
+    await ui.advance(75)
+    await clock.advance(1)
+    expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  }
+  await ui.unmount()
+})
+
 test('each dance has its command, moves and song', async ($, on) => {
   const { played } = world(on, 'base-original.wav\nmacarena.mp3\nnene.mp3\n')
   const ui = await $.ui.mount(BAND)

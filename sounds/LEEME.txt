@@ -1,3 +1,5 @@
+Mejor en ~/.claude/six-seven/sounds/: ahí las actualizaciones no borran nada.
+
 Poné acá tu audio (wav, mp3, ogg, opus, flac o m4a) y suena al tocar a Claude.
 Si hay varios, se usa el primero por orden alfabético. Suenan hasta 10 segundos.
 Sin ningún audio, la voz del sistema dice "six seven".

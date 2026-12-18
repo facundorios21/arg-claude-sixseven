@@ -109,11 +109,12 @@ Para publicar una versión nueva hay que subir `version` en
 | `/robot` | Baila duro como un robot, bip bop. |
 | `/macarena` | La macarena, con salto y giro. |
 | `/tango` | Un tango con Claudia: caminata, corte, giro y quebrada. |
-| `/gol` | Patea al arco, y a veces la erra. Para elegir la jugada: `/gol chilena`, `angulo`, `caño`, `palo`, `atajada` o `tribuna`. Dura 7 segundos. |
+| `/gol` | Patea al arco, y a veces la erra. Para elegir la jugada: `/gol chilena`, `angulo`, `caño`, `palo`, `atajada` o `tribuna`. Dura 7 segundos, o lo que dure tu `gol.mp3`. |
 | `/midia` | Lo que hizo hoy: tareas, subagentes, errores, mates, asados, bailes, goles y errados. |
 
-Cada baile dura 14,5 segundos. El mismo comando otra vez lo corta, y el de otro
-baile lo cambia.
+Cada baile dura lo que dure su música: un clip corto o un tema entero. El mismo
+comando otra vez lo corta, y el de otro baile lo cambia. Sin sonido, dura 14,5
+segundos.
 
 ## A qué reacciona
 
@@ -145,6 +146,16 @@ Anda con lo que trae cada sistema. Si tenés `mpv` o `ffplay`, los usa primero.
 
 Si nada de eso está, la mascota se mueve igual, en silencio. Los `.wav` son los
 más seguros; `.ogg` y `.opus` pueden necesitar `mpv`.
+
+Poné tus audios en estas carpetas, que las actualizaciones no tocan. Si no
+existen, crealas:
+
+- Canciones: `~/.claude/six-seven/music/`
+- Sonido del clic: `~/.claude/six-seven/sounds/`
+
+En Windows, `~` es tu carpeta de usuario. Si usás `CLAUDE_CONFIG_DIR`, van en su
+`six-seven/`. También sirven `music/` y `sounds/` del plugin, pero cada
+actualización las reemplaza.
 
 - Al hacer clic suena el primer audio de `sounds/`. Si no hay, la voz del
   sistema dice "six seven".
