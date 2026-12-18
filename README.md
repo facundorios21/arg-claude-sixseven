@@ -81,6 +81,8 @@ en Linux; no se probó en macOS ni en Windows.
   `macarena.mp3`. `/nenemalo` también acepta cualquier otro nombre. Si no hay,
   suena `base-original.wav`. `/gol` usa `gol.mp3` o la voz del sistema.
 
+La música base (`base-original.wav`) fue generada con Claude.
+
 ## Personalización
 
 Cloná el repositorio, editá el código y probalo con
