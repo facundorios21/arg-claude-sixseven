@@ -56,7 +56,34 @@ export type Mark = {
   color: string
   backgroundColor?: string
 }
-export type Picture = { pose: Pose; marks?: Mark[] }
+/** Rows of INKS letters, from the top; a letter is a cell wide, half a one tall. */
+export type Scene = string[]
+export type Picture = { pose: Pose; marks?: Mark[]; scene?: Scene }
+
+const INKS: Record<string, string> = {
+  T: '#2f7d5b', // the thermos
+  t: '#8fd3b0',
+  S: '#adb5bd', // steel
+  s: '#e9ecef', // silver
+  k: '#6c757d',
+  W: BLUE,
+  w: '#d0ebff',
+  g: GREEN,
+  G: '#4d8a35',
+  b: BROWN,
+  B: '#c98a52',
+  r: '#e5625e', // raw meat
+  o: '#f8e3c4', // bone
+  m: '#7a4022', // done
+  c: '#c9453f', // a raw chorizo
+  C: '#9c3a1c',
+  h: '#f08c84', // the shine on it, raw and done
+  H: '#d9773f',
+  f: GOLD,
+  F: '#ff922b',
+  e: RED,
+  v: '#868e96', // smoke
+}
 
 export const AHEAD: Look = { x: 0, y: 0 }
 
@@ -134,12 +161,16 @@ function cellOf(pixels: Pixel[]): Cell {
   }
 }
 
-/** The picture on a canvas of cells, the sprite standing at its bottom. */
+/**
+ * The picture on a canvas of cells, the sprite standing at its bottom, `left`
+ * cells in. The scene starts at the canvas's left edge.
+ */
 export function draw(
-  { pose, marks = [] }: Picture,
+  { pose, marks = [], scene }: Picture,
   hasHat: boolean,
   rows: number,
   columns: number,
+  left = 0,
 ): Cell[][] {
   const art = sprite(pose, hasHat)
   const { lift = 0, sway = 0, scale = 1, quarters = 0 } = pose
@@ -151,7 +182,7 @@ export function draw(
   const side = quarters % 4 >= 2 ? -1 : 1
   const pixel = (x: number, y: number) => {
     // Back from the canvas to the sprite.
-    const dx = (x - sway - middle) * side
+    const dx = (x - left * 2 - sway - middle) * side
     if (isOnSide) {
       // A pixel is twice as tall as wide, so on its side each row of the
       // sprite is two pixels wide, and each pair of columns one pixel tall.
@@ -166,23 +197,27 @@ export function draw(
     return art[Math.round(center + down)]?.[Math.round(middle + dx)]
   }
 
+  const dot = (x: number, y: number) =>
+    pixel(x, y) ?? INKS[scene?.[y]?.[x >> 1] ?? '']
+
   const cells = Array.from({ length: rows }, (_, row) =>
     Array.from({ length: columns }, (_, column) => {
       const x = column * 2
       const y = row * 2
 
       return cellOf([
-        pixel(x, y),
-        pixel(x + 1, y),
-        pixel(x, y + 1),
-        pixel(x + 1, y + 1),
+        dot(x, y),
+        dot(x + 1, y),
+        dot(x, y + 1),
+        dot(x + 1, y + 1),
       ])
     }),
   )
   for (const { x, y, text, ...style } of marks) {
     ;[...text].forEach((glyph, index) => {
       const row = cells[y]
-      if (row?.[x + index]?.text === ' ') row[x + index] = { text: glyph, ...style }
+      const at = left + x + index
+      if (row?.[at]?.text === ' ') row[at] = { text: glyph, ...style }
     })
   }
 

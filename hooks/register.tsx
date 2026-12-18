@@ -3,6 +3,7 @@ import type { CommandRunResult, EngineInterface, Register } from 'claude-code'
 import { BLACK, BROWN, GOLD, draw, paintRows } from './art'
 import type { Picture } from './art'
 import type { DancerProps } from './dancer'
+import { COLUMNS, MATE_AFTER_MS, WIDE_COLUMNS } from './mascot'
 import type { MascotEvent, MascotProps, MascotTreat } from './mascot'
 import type { MinisProps } from './minis'
 
@@ -214,6 +215,7 @@ export const register: Register = on => {
   let isChatting = false
   let event: MascotEvent | null = null
   let workingSince: number | undefined
+  let isWide = false // from the first mate of the work until it ends
 
   // The companion above the prompt reacts to what happens in the chat.
   const react = (mode: MascotEvent['mode']) => {
@@ -379,6 +381,8 @@ export const register: Register = on => {
   on('ui.message', async ($, e, next) => {
     const data = e.data as { clicks?: unknown; treat?: MascotTreat } | null
     if (data?.treat === 'mates' || data?.treat === 'asados') {
+      isWide = true
+      $.ui.invalidate('ui.render')
       await tally($, data.treat)
 
       return next(e)
@@ -419,6 +423,7 @@ export const register: Register = on => {
     const { bodyColumns, isWorking } = e.props
     const now = await $.clock.now()
     workingSince = isWorking ? (workingSince ?? now) : undefined
+    if (!isWorking) isWide = false
     if (!stopDance) {
       const isShown =
         isChatting &&
@@ -428,18 +433,22 @@ export const register: Register = on => {
         return next(e)
       }
 
+      // A prompt or a dance takes it off the screen: it picks up from there.
+      const workedMs = workingSince === undefined ? 0 : now - workingSince
+      if (workedMs >= MATE_AFTER_MS) isWide = true
+      const width = isWide ? WIDE_COLUMNS : COLUMNS
       const props: MascotProps = {
         ...(await mascotProps($)),
         isLive: true,
         rows: 4,
         isGreeting: false,
         isWorking,
-        // A prompt or a dance takes it off the screen: it picks up from there.
-        workedMs: workingSince === undefined ? 0 : now - workingSince,
+        isWide,
+        workedMs,
         event,
       }
       const agents = await agentsAtWork($)
-      const room = Math.floor((bodyColumns - 14 - MORE_WIDTH) / MINI_WIDTH)
+      const room = Math.floor((bodyColumns - width - 1 - MORE_WIDTH) / MINI_WIDTH)
       const shown = Math.max(0, Math.min(agents, room, MOST_MINIS))
       const minis: MinisProps = { shown, more: agents - shown }
 
@@ -466,7 +475,7 @@ export const register: Register = on => {
             key={`companion-${greeting}`}
             module="./mascot.tsx"
             props={props}
-            width={13}
+            width={width}
             height={4}
           />
         </Box>
@@ -502,6 +511,7 @@ export const register: Register = on => {
       rows,
       isGreeting: true,
       isWorking: false,
+      isWide: false,
       workedMs: 0,
       event: null,
     }

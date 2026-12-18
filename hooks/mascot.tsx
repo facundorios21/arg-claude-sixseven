@@ -3,17 +3,17 @@ import type { ClientModule, ClientSurface } from 'claude-code'
 import {
   AHEAD,
   BLUE,
-  BROWN,
   GOLD,
-  GREEN,
   RED,
   WHITE,
   draw,
   paintRows,
 } from './art'
 import type { Look, Picture } from './art'
+import { SCENE_COLUMNS, grillScene, pourScene, sipScene } from './treats'
 
-const COLUMNS = 13
+export const COLUMNS = 13
+export const WIDE_COLUMNS = COLUMNS + SCENE_COLUMNS
 
 // Tweak these, in milliseconds.
 const SWAP_MS = 300 // each hand swap of the six seven
@@ -28,7 +28,7 @@ const YAWN_MS = 1800
 const YAWN_EVERY_MS = 15_000 // at night, while awake
 const SLEEP_AFTER_MS = 60_000
 const SNORE_MS = 120_000 // then it sleeps on without moving
-const MATE_AFTER_MS = 120_000 // of work without a pause
+export const MATE_AFTER_MS = 120_000 // of work without a pause
 const POUR_MS = 2400 // hot water into the mate
 const SIP_MS = 3600
 const MATE_EVERY_MS = 20_000 // from one mate to the next, typing in between
@@ -50,6 +50,8 @@ export type MascotProps = {
   isNight: boolean
   /** Rows of its region: 4, and one more for the hat to hop with it. */
   rows: number
+  /** Whether its region has room at the left for a mate or an asado. */
+  isWide: boolean
   /** Whether it waves as it appears. */
   isGreeting: boolean
   /** Whether Claude is at work: it types instead of resting. */
@@ -188,46 +190,20 @@ function pictureAt(mode: Shown, step: number, look: Look): Picture {
       }
     case 'pour':
       return {
-        pose: { arms: 'right', look: { x: 1, y: 0 } },
-        marks: [
-          { x: 10, y: 0, text: '▄██', color: RED },
-          { x: 10, y: 1, text: beat % 2 === 0 ? '┆' : '│', color: BLUE },
-          { x: 9, y: 2, text: '▄▄▄', color: GREEN },
-          { x: 9, y: 3, text: '▜█▛', color: BROWN },
-        ],
+        pose: { arms: 'left', look: { x: -1, y: 0 } },
+        scene: pourScene(step),
       }
     case 'sip':
+      return { pose: { arms: 'rest', eyes: 'closed' }, scene: sipScene(step) }
+    case 'grill':
       return {
-        pose: { arms: 'right', eyes: 'closed' },
-        marks: [
-          { x: 10 + (Math.floor(step / 6) % 2), y: 0, text: '~', color: 'inactive' },
-          { x: 9, y: 1, text: '\\', color: WHITE },
-          { x: 10, y: 1, text: '▄▄', color: GREEN },
-          { x: 9, y: 2, text: '▜██▛', color: BROWN },
-        ],
-      }
-    case 'grill': {
-      const puff = Math.floor(step / 5)
-
-      return {
-        // It turns the meat over now and then.
+        // It tends the fire, an arm up now and then.
         pose: {
-          arms: step % 24 < 6 ? 'right' : 'tap',
-          look: { x: 1, y: 1 },
+          arms: step % 24 < 6 ? 'left' : 'rest',
+          look: { x: -1, y: 1 },
         },
-        marks: [
-          { x: 9 + (puff % 3), y: 1, text: '~', color: 'inactive' },
-          { x: 10 + ((puff + 1) % 3), y: 0, text: '~', color: 'inactive' },
-          { x: 9, y: 2, text: '▄▄▄▄', color: BROWN },
-          ...[0, 1, 2, 3].map(ember => ({
-            x: 9 + ember,
-            y: 3,
-            text: '▚',
-            color: (ember + puff) % 2 === 0 ? RED : GOLD,
-          })),
-        ],
+        scene: grillScene(step),
       }
-    }
     case 'yawn':
       return { pose: { arms: 'both', eyes: 'closed', hasMouth: true } }
     case 'sleep': {
@@ -260,6 +236,8 @@ type Life = {
   count: number
   isNight: boolean
   isWorking: boolean
+  /** Cells of its region to the left of the mascot. */
+  left: number
   /** Ticks at work without a pause. */
   worked: number
   eventId: number | undefined
@@ -396,6 +374,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
       count: props.count,
       isNight: props.isNight,
       isWorking: props.isWorking,
+      left: 0,
       worked: ticks(props.workedMs),
       eventId: props.event?.id,
       frames: 0,
@@ -407,7 +386,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
       run(surface, born)
       surface.onPointer(event => {
         born.look =
-          event.type === 'leave' ? AHEAD : lookAt(event.x, event.y, props.rows)
+          event.type === 'leave' ? AHEAD : lookAt(event.x - born.left, event.y, props.rows)
         if (event.type === 'down' && event.button === 'left') {
           click(surface, born)
         } else if (born.mode === 'sleep' && event.type !== 'leave') {
@@ -422,6 +401,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
   }
 
   life.isNight = props.isNight
+  life.left = props.isWide ? SCENE_COLUMNS : 0
   if (props.count !== life.count) {
     life.count = props.count
     if (props.count > 0 && props.count % 67 === 0) start(life, 'party')
@@ -444,7 +424,14 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
     ? pictureAt('rest', 0, AHEAD)
     : pictureAt(...shown(life), life.look)
 
-  const cells = draw(picture, props.hasHat, props.rows, COLUMNS)
+  const cells = draw(
+    // Its region widens just after the scene starts.
+    props.isWide ? picture : { ...picture, scene: undefined },
+    props.hasHat,
+    props.rows,
+    COLUMNS + life.left,
+    life.left,
+  )
 
   return <Box flexDirection="column">{paintRows(cells, { Text })}</Box>
 }

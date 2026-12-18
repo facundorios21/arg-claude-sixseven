@@ -43,8 +43,15 @@ function world(on: On) {
 type Ui = {
   find: (q: { type: string; in?: string }) => Promise<{ text: string } | undefined>
 }
-const look = async (ui: Ui) =>
-  ((await ui.find({ type: 'Box', in: 'companion-0' }))?.text.match(/.{13}/gu) ?? []).join('\n')
+// Four rows, wider from the first mate of the work until it ends.
+const look = async (ui: Ui) => {
+  const cells = [...((await ui.find({ type: 'Box', in: 'companion-0' }))?.text ?? '')]
+  const width = cells.length / 4
+
+  return [0, 1, 2, 3]
+    .map(row => cells.slice(row * width, (row + 1) * width).join(''))
+    .join('\n')
+}
 
 test('joins with the first message, types, and reacts', async ($, on) => {
   world(on)
@@ -104,21 +111,26 @@ test('two minutes into the work it pours a mate, sips it and types on', async ($
   await $.prompt.submit(say('hola'))
   await ui.redraw(WORKING)
   await ui.advance(115_000)
-  expect(await look(ui)).toMatch(/▀▀▀/)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
   await ui.advance(6000)
-  expect(await look(ui)).toMatch(/▄██[^]*▜█▛/)
+  expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
   await ui.advance(2500)
-  expect(await look(ui)).toMatch(/~[^]*▜██▛/)
+  expect(await look(ui)).toMatch(/█▀▀█[^]*▄▀▀▀/)
   await ui.advance(5000)
-  expect(await look(ui)).toMatch(/▀▀▀/)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
   await ui.advance(13_500)
-  expect(await look(ui)).toMatch(/▄██[^]*▜█▛/)
+  expect(await look(ui)).toMatch(/▄▄▄█▀▀█▄/)
+
+  // The end of the work is still celebrated.
+  await $.turn.complete({ reason: 'answer' } as never)
+  await ui.redraw(BAND.props)
+  await ui.advance(150)
+  expect(await look(ui)).toMatch(/▗▟▛███▜▙▖/)
 
   // A new task starts over.
-  await ui.redraw(BAND.props)
   await ui.redraw(WORKING)
   await ui.advance(10_000)
-  expect(await look(ui)).toMatch(/▀▀▀/)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
   await ui.unmount()
 })
 
@@ -140,9 +152,9 @@ test('ten minutes into the work the mates give way to an asado', async ($, on) =
   await ui.redraw(WORKING)
   // In short hops: the posts of a single advance fold into the last one.
   for (let i = 0; i < 301; i++) await ui.advance(2000)
-  expect(await look(ui)).toMatch(/▄▄▄▄[^]*▚▚▚▚/)
+  expect(await look(ui)).toMatch(/█▀██▀█[^]*▀{14}/)
   await ui.advance(10_000)
-  expect(await look(ui)).toMatch(/▀▀▀/)
+  expect(await look(ui)).toMatch(/\/[^]*▀▀▀/)
   const { text } = await $.command.run({ ...MASCOTA, command: 'midia' })
   expect(text).toMatch(/🧉 24 mates/)
   expect(text).toMatch(/🔥 1 vuelta de asado/)
@@ -170,7 +182,7 @@ test('a mascot back from a prompt goes on from where the work was', async ($, on
   await ui.unmount()
   await clock.advance(121_000)
   const again = await $.ui.mount({ ...BAND, props: WORKING })
-  expect(await look(again)).toMatch(/▄██[^]*▜█▛/)
+  expect(await look(again)).toMatch(/▄▄▄█▀▀█▄/)
   await again.unmount()
 })
 

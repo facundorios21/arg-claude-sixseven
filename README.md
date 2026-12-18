@@ -4,6 +4,47 @@ Un mod para Claude Code que anima a la mascota de la terminal: hace el gesto
 "six seven" en la bienvenida, te acompaña arriba del prompt, teclea mientras
 Claude trabaja, se ceba unos mates y baila.
 
+## Cómo se ve
+
+### Bailes y gol
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/nenemalo.gif" width="312" alt="La mascota baila breakdance con gafas"><br><code>/nenemalo</code></td>
+    <td align="center"><img src="docs/moonwalk.gif" width="312" alt="La mascota se desliza para atrás"><br><code>/moonwalk</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/robot.gif" width="312" alt="La mascota baila como un robot, con ojos rojos"><br><code>/robot</code></td>
+    <td align="center"><img src="docs/macarena.gif" width="312" alt="La mascota baila la macarena"><br><code>/macarena</code></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/gol.gif" width="312" alt="La mascota patea al arco y festeja el gol"><br><code>/gol</code></td>
+  </tr>
+</table>
+
+### Reacciones
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/mate.gif" width="348" alt="La mascota se ceba un mate y lo toma"><br>Más de 2 minutos: mate</td>
+    <td align="center"><img src="docs/asado.gif" width="348" alt="La mascota cocina un asado"><br>Más de 10 minutos: asado</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/six-seven.gif" width="180" alt="La mascota sube y baja los brazos"><br>Six seven</td>
+    <td align="center"><img src="docs/teclea.gif" width="180" alt="La mascota teclea"><br>Claude trabajando</td>
+    <td align="center"><img src="docs/subagentes.gif" width="180" alt="Tres mini Claudes moviéndose"><br>Subagentes</td>
+    <td align="center"><img src="docs/duerme.gif" width="180" alt="La mascota duerme"><br>Un minuto sin actividad</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/voltereta.gif" width="180" alt="La mascota da una voltereta"><br>2 a 4 clics</td>
+    <td align="center"><img src="docs/mareada.gif" width="180" alt="La mascota mareada, con estrellas"><br>5 a 8 clics</td>
+    <td align="center"><img src="docs/enojada.gif" width="180" alt="La mascota enojada, con ojos rojos"><br>9 clics o más</td>
+  </tr>
+</table>
+
 ## Instalación
 
 En el prompt de una sesión de Claude Code en la terminal:
@@ -94,5 +135,6 @@ Cloná el repositorio, editá el código y probalo con
 | Tiempos y cantidad de clics | Las constantes al principio de `hooks/mascot.tsx` |
 | Cada cuánto toma mate | `MATE_AFTER_MS` y `MATE_EVERY_MS` en `hooks/mascot.tsx` |
 | Cuándo arranca el asado | `GRILL_AFTER_MS` en `hooks/mascot.tsx` |
+| Dibujos del mate y el asado | `hooks/treats.tsx`, y sus colores en `INKS` de `hooks/art.tsx` |
 | Pasos de baile | `DANCES` en `hooks/dancer.tsx` |
 | Reacciones, comandos y sonido | `hooks/register.tsx` |
