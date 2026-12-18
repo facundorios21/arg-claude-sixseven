@@ -1,5 +1,6 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { CommandRunResult, EngineInterface, Register } from 'claude-code'
 
+import type { DancerProps } from './dancer'
 import type { MascotEvent, MascotProps } from './mascot'
 
 const BEAT = 'base-original.wav'
@@ -23,6 +24,15 @@ async function playSound($: EngineInterface) {
 const SONG_START_SECONDS = 0
 const DANCE_SECONDS = 14.5
 
+type Dance = DancerProps['dance']
+const DANCES: Record<Dance, string> = {
+  nenemalo: 'Claude se pone las gafas y baila breakdance',
+  moonwalk: 'Claude se desliza para atrás con el moonwalk',
+  robot: 'Claude baila como un robot',
+  macarena: 'Claude baila la macarena',
+}
+const DANCE_NAMES = Object.keys(DANCES) as Dance[]
+
 const SIX_SEVEN = /\b67\b|\bsix[\s-]*seven\b/i
 
 /** What both mascots show alike: the clicks so far, the season, the hour. */
@@ -36,13 +46,23 @@ async function mascotProps($: EngineInterface) {
   }
 }
 
-/** The person's first audio file in music/, else the beat the mod ships. */
-async function danceMusic($: EngineInterface): Promise<string[]> {
+/**
+ * The audio file in music/ named after the dance, else the beat the mod ships.
+ * The breakdance takes any file that is not another dance's.
+ */
+async function danceMusic($: EngineInterface, dance: Dance): Promise<string[]> {
   const folder = `${$.plugin.root}/music`
   const { stdout } = await $.process.run(['ls', '-1', folder])
-  const song = stdout
+  const songs = stdout
     .split('\n')
-    .find(name => AUDIO.test(name) && name !== BEAT)
+    .filter(name => AUDIO.test(name) && name !== BEAT)
+  const isFor = (name: string, other: Dance) =>
+    name.toLowerCase().startsWith(other)
+  const song =
+    songs.find(name => isFor(name, dance)) ??
+    (dance === 'nenemalo'
+      ? songs.find(name => !DANCE_NAMES.some(other => isFor(name, other)))
+      : undefined)
 
   return [
     'mpv',
@@ -54,9 +74,52 @@ async function danceMusic($: EngineInterface): Promise<string[]> {
   ]
 }
 
+let dances = 0
+let stopDance: (() => void) | undefined
+let dancing: Dance = 'nenemalo'
+
+// Its own command again cuts it short; another dance's takes over.
+async function dance(
+  $: EngineInterface,
+  name: Dance,
+): Promise<CommandRunResult> {
+  if (stopDance) {
+    stopDance()
+    if (dancing === name) {
+      return { text: 'Se cortó la música.', isTextDisplayOnly: true }
+    }
+  }
+  dancing = name
+
+  let music: AsyncGenerator<unknown, unknown> | undefined
+  const stop = () => {
+    if (stopDance !== stop) return
+    stopDance = undefined
+    timer.cancel()
+    void music?.return(undefined).catch(() => undefined)
+    $.ui.invalidate('ui.render')
+  }
+  const timer = $.clock.after(DANCE_SECONDS * 1000, stop)
+  stopDance = stop
+  dances += 1
+
+  void (async () => {
+    const argv = await danceMusic($, name)
+    if (stopDance !== stop) return
+    const playing = $.process.spawn({ argv })
+    music = playing
+    for await (const _ of playing) {
+      // Reading to the end is what keeps the player alive.
+    }
+  })().catch(error =>
+    $.ui.log(`no music: ${String(error)}`, { to: 'debug' }),
+  )
+  $.ui.invalidate('ui.render')
+
+  return { text: '♪ ¡A bailar! ♪', isTextDisplayOnly: true }
+}
+
 export const register: Register = on => {
-  let dances = 0
-  let stopDance: (() => void) | undefined
   let greeting = 0
   let isChatting = false
   let event: MascotEvent | null = null
@@ -70,12 +133,14 @@ export const register: Register = on => {
   // A new session, /clear or a resume shows the header anew: a new key mounts
   // the mascot again, and it greets as it mounts.
   on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: 'nenemalo',
-      description: 'Claude se pone las gafas y baila breakdance',
-      immediate: true,
-      isTerminalOnly: true,
-    })
+    for (const name of DANCE_NAMES) {
+      await $.command.register({
+        name,
+        description: DANCES[name],
+        immediate: true,
+        isTerminalOnly: true,
+      })
+    }
     await $.command.register({
       name: 'mascota',
       description: 'Muestra u oculta al Claude que acompaña la charla',
@@ -160,40 +225,10 @@ export const register: Register = on => {
   })
 
   // The dance is a band above the prompt, so it shows at any point of a chat.
-  on('command.run', { command: 'nenemalo' }, async $ => {
-    if (stopDance) {
-      stopDance()
-
-      return { text: 'Se cortó la música.', isTextDisplayOnly: true }
-    }
-
-    let music: AsyncGenerator<unknown, unknown> | undefined
-    const stop = () => {
-      if (stopDance !== stop) return
-      stopDance = undefined
-      timer.cancel()
-      void music?.return(undefined).catch(() => undefined)
-      $.ui.invalidate('ui.render')
-    }
-    const timer = $.clock.after(DANCE_SECONDS * 1000, stop)
-    stopDance = stop
-    dances += 1
-
-    void (async () => {
-      const argv = await danceMusic($)
-      if (stopDance !== stop) return
-      const playing = $.process.spawn({ argv })
-      music = playing
-      for await (const _ of playing) {
-        // Reading to the end is what keeps the player alive.
-      }
-    })().catch(error =>
-      $.ui.log(`no music: ${String(error)}`, { to: 'debug' }),
-    )
-    $.ui.invalidate('ui.render')
-
-    return { text: '♪ ¡A bailar! ♪', isTextDisplayOnly: true }
-  })
+  on('command.run', { command: 'nenemalo' }, $ => dance($, 'nenemalo'))
+  on('command.run', { command: 'moonwalk' }, $ => dance($, 'moonwalk'))
+  on('command.run', { command: 'robot' }, $ => dance($, 'robot'))
+  on('command.run', { command: 'macarena' }, $ => dance($, 'macarena'))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || e.props.hasSurvey) {
@@ -234,6 +269,7 @@ export const register: Register = on => {
       <Client
         key={`dancer-${dances}`}
         module="./dancer.tsx"
+        props={{ dance: dancing } satisfies DancerProps}
         width={24}
         height={6}
       />

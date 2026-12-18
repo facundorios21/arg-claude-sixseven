@@ -1,6 +1,16 @@
 import type { ClientModule, ClientSurface } from 'claude-code'
 
-import { AHEAD, BLUE, GOLD, RED, WHITE, draw, paintRows } from './art'
+import {
+  AHEAD,
+  BLUE,
+  BROWN,
+  GOLD,
+  GREEN,
+  RED,
+  WHITE,
+  draw,
+  paintRows,
+} from './art'
 import type { Look, Picture } from './art'
 
 const COLUMNS = 13
@@ -18,6 +28,10 @@ const YAWN_MS = 1800
 const YAWN_EVERY_MS = 15_000 // at night, while awake
 const SLEEP_AFTER_MS = 60_000
 const SNORE_MS = 120_000 // then it sleeps on without moving
+const MATE_AFTER_MS = 120_000 // of work without a pause
+const POUR_MS = 2400 // hot water into the mate
+const SIP_MS = 3600
+const MATE_EVERY_MS = 20_000 // from one mate to the next, typing in between
 
 // How many quick clicks in a row make it dizzy, then angry.
 const DIZZY_CLICKS = 5
@@ -83,7 +97,9 @@ const ROLL: Look[] = [
 const handAt = (step: number) =>
   Math.floor((step * TICK_MS) / SWAP_MS) % 2 === 0 ? 'left' : 'right'
 
-function pictureAt(mode: Mode | 'type', step: number, look: Look): Picture {
+type Shown = Mode | 'type' | 'pour' | 'sip'
+
+function pictureAt(mode: Shown, step: number, look: Look): Picture {
   const beat = Math.floor(step / 2)
 
   switch (mode) {
@@ -162,6 +178,26 @@ function pictureAt(mode: Mode | 'type', step: number, look: Look): Picture {
           })),
         ],
       }
+    case 'pour':
+      return {
+        pose: { arms: 'right', look: { x: 1, y: 0 } },
+        marks: [
+          { x: 10, y: 0, text: '▄██', color: RED },
+          { x: 10, y: 1, text: beat % 2 === 0 ? '┆' : '│', color: BLUE },
+          { x: 9, y: 2, text: '▄▄▄', color: GREEN },
+          { x: 9, y: 3, text: '▜█▛', color: BROWN },
+        ],
+      }
+    case 'sip':
+      return {
+        pose: { arms: 'right', eyes: 'closed' },
+        marks: [
+          { x: 10 + (Math.floor(step / 6) % 2), y: 0, text: '~', color: 'inactive' },
+          { x: 9, y: 1, text: '\\', color: WHITE },
+          { x: 10, y: 1, text: '▄▄', color: GREEN },
+          { x: 9, y: 2, text: '▜██▛', color: BROWN },
+        ],
+      }
     case 'yawn':
       return { pose: { arms: 'both', eyes: 'closed', hasMouth: true } }
     case 'sleep': {
@@ -194,6 +230,8 @@ type Life = {
   count: number
   isNight: boolean
   isWorking: boolean
+  /** Ticks at work without a pause. */
+  worked: number
   eventId: number | undefined
   frames: number
   stop?: () => void
@@ -210,6 +248,7 @@ function advance(life: Life) {
   life.step += 1
   life.sinceClick += 1
   life.sinceYawn += 1
+  if (life.isWorking) life.worked += 1
 
   if (life.step >= LENGTH[life.mode]) {
     if (life.mode === 'sleep') {
@@ -230,9 +269,19 @@ function advance(life: Life) {
   }
 }
 
+/** At work: typing and, once it has been a while, a mate now and then. */
+function working(life: Life): [Shown, number] {
+  const since = life.worked - ticks(MATE_AFTER_MS)
+  const step = since % ticks(MATE_EVERY_MS)
+  const pour = ticks(POUR_MS)
+  if (since < 0 || step >= pour + ticks(SIP_MS)) return ['type', life.step]
+
+  return step < pour ? ['pour', step] : ['sip', step - pour]
+}
+
 /** The mode on screen: work, or at night a yawn, shows over the resting pose. */
-function shown(life: Life): [Mode | 'type', number] {
-  if (life.isWorking && life.mode === 'rest') return ['type', life.step]
+function shown(life: Life): [Shown, number] {
+  if (life.isWorking && life.mode === 'rest') return working(life)
 
   return life.isNight &&
     life.mode === 'rest' &&
@@ -305,6 +354,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
       count: props.count,
       isNight: props.isNight,
       isWorking: props.isWorking,
+      worked: 0,
       eventId: props.event?.id,
       frames: 0,
     }
@@ -337,6 +387,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
 
   if (props.isWorking !== life.isWorking) {
     life.isWorking = props.isWorking
+    life.worked = 0
     // Work wakes it; when work ends, its minute awake starts over.
     if (life.mode === 'rest' || life.mode === 'sleep') start(life, 'rest')
   }

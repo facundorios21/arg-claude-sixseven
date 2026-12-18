@@ -1,7 +1,7 @@
 import type { ClientModule } from 'claude-code'
 
 import { BLUE, GOLD, RED, draw, paintRows } from './art'
-import type { Picture, Pose } from './art'
+import type { Mark, Picture, Pose } from './art'
 
 const TICK_MS = 75
 const COLUMNS = 24
@@ -36,7 +36,7 @@ const headspin: Move['pose'] = step => ({
 // Still, upside down on one hand.
 const freeze: Move['pose'] = () => ({ arms: 'left', quarters: 2, lift: 1 })
 
-const MOVES: Move[] = [
+const BREAKDANCE: Move[] = [
   { ticks: 32, pose: toprock },
   { ticks: 32, pose: windmill },
   { ticks: 8, pose: freeze },
@@ -44,33 +44,113 @@ const MOVES: Move[] = [
   { ticks: 40, pose: headspin },
   { ticks: 8, pose: freeze },
 ]
-const ROUND = MOVES.reduce((sum, move) => sum + move.ticks, 0)
 
-function pictureAt(step: number): Picture {
-  let left = step % ROUND
-  const move = MOVES.find(({ ticks }) => {
+// Facing one way and gliding the other; at each end, a turn on the spot.
+const GLIDE = 24
+const glide =
+  (way: 1 | -1): Move['pose'] =>
+  step => ({
+    arms: step % 8 < 4 ? 'rest' : 'tap',
+    feet: step % 8 < 4 ? 'slideLeft' : 'slideRight',
+    sway: way * (step - GLIDE / 2),
+    slide: way * -3,
+  })
+const spinAt =
+  (sway: number): Move['pose'] =>
+  step => ({ arms: 'both', sway, slide: SLIDE[step % SLIDE.length] ?? 0 })
+const MOONWALK: Move[] = [
+  { ticks: GLIDE, pose: glide(-1) },
+  { ticks: 16, pose: spinAt(-GLIDE / 2) },
+  { ticks: GLIDE, pose: glide(1) },
+  { ticks: 16, pose: spinAt(GLIDE / 2) },
+]
+
+// It snaps from one pose to the next and holds still in between.
+const JOINTS: Pose[] = [
+  { arms: 'left', sway: -4, look: { x: -1, y: 0 } },
+  { arms: 'out', sway: -4 },
+  { arms: 'right', sway: 0, look: { x: 1, y: 0 } },
+  { arms: 'hips', sway: 0, look: { x: 0, y: 1 } },
+  { arms: 'right', sway: 4, look: { x: 1, y: 0 } },
+  { arms: 'out', sway: 4 },
+  { arms: 'left', sway: 0, look: { x: -1, y: 0 } },
+  { arms: 'both', sway: 0, look: { x: 0, y: -1 } },
+]
+const ROBOT: Move[] = [
+  {
+    ticks: JOINTS.length * 5,
+    pose: step => ({
+      ...(JOINTS[Math.floor(step / 5)] ?? { arms: 'rest' }),
+      eyes: 'red',
+    }),
+  },
+]
+
+// One arm, the other, up, up, head, hips, a shake and a jump to the next side.
+const STEPS: Pose['arms'][] = ['tap', 'out', 'right', 'both', 'head', 'hips']
+const SIDES = [0, 6, 14, -6]
+const STEP = 4
+const SHAKE = 12
+const JUMP = 4
+const MACARENA: Move[] = SIDES.map(slide => ({
+  ticks: STEPS.length * STEP + SHAKE + JUMP,
+  pose: step => {
+    const shake = step - STEPS.length * STEP
+    if (shake < 0) return { arms: STEPS[Math.floor(step / STEP)] ?? 'rest', slide }
+    if (shake < SHAKE) {
+      return { arms: 'hips', slide, sway: [-2, 0, 2, 0][shake % 4] ?? 0 }
+    }
+
+    return { arms: 'both', slide, lift: [1, 2, 2, 1][shake - SHAKE] ?? 0 }
+  },
+}))
+
+const DANCES = {
+  nenemalo: BREAKDANCE,
+  moonwalk: MOONWALK,
+  robot: ROBOT,
+  macarena: MACARENA,
+}
+export type DancerProps = { dance: keyof typeof DANCES }
+
+const notes = (beat: number): Mark[] => [
+  { x: 1, y: beat % 4, text: '♪', color: GOLD },
+  { x: 3, y: (beat + 2) % 5, text: '♫', color: BLUE },
+  { x: 20, y: (beat + 1) % 5, text: '♫', color: RED },
+  { x: 22, y: (beat + 3) % 4, text: '♪', color: GOLD },
+]
+const beeps = (beat: number): Mark[] => [
+  beat % 2 === 0
+    ? { x: 1, y: 1, text: 'bip', color: BLUE }
+    : { x: 20, y: 1, text: 'bop', color: GOLD },
+]
+
+function pictureAt(dance: DancerProps['dance'], step: number): Picture {
+  const moves = DANCES[dance]
+  let left = step % moves.reduce((sum, move) => sum + move.ticks, 0)
+  const move = moves.find(({ ticks }) => {
     if (left < ticks) return true
     left -= ticks
 
     return false
   })
   const pose = move?.pose(left) ?? { arms: 'rest' }
-  const beat = Math.floor(step / 4)
 
   return {
-    pose: { ...pose, eyes: 'shades', sway: CENTER + (pose.sway ?? 0) },
-    marks: [
-      { x: 1, y: beat % 4, text: '♪', color: GOLD },
-      { x: 3, y: (beat + 2) % 5, text: '♫', color: BLUE },
-      { x: 20, y: (beat + 1) % 5, text: '♫', color: RED },
-      { x: 22, y: (beat + 3) % 4, text: '♪', color: GOLD },
-    ],
+    pose: { eyes: 'shades', ...pose, sway: CENTER + (pose.sway ?? 0) },
+    marks:
+      dance === 'robot'
+        ? beeps(Math.floor(step / 5))
+        : notes(Math.floor(step / 4)),
   }
 }
 
 const started = new WeakSet<object>()
 
-const Dancer: ClientModule<null, number> = (_, surface) => {
+const Dancer: ClientModule<DancerProps, number> = (
+  { dance },
+  surface,
+) => {
   const { Box, Text } = surface.elements
 
   if (!started.has(surface)) {
@@ -87,7 +167,7 @@ const Dancer: ClientModule<null, number> = (_, surface) => {
   }
   const picture = surface.isMotionReduced
     ? still
-    : pictureAt(surface.state ?? 0)
+    : pictureAt(dance, surface.state ?? 0)
 
   return (
     <Box flexDirection="column">

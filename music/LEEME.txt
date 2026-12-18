@@ -1,4 +1,6 @@
-Poné acá tu canción (mp3, wav, ogg, opus, flac o m4a) para /nenemalo.
-Suena desde el principio, hasta 14,5 segundos. Para una canción entera, cambiá
+Poné acá tus canciones (mp3, wav, ogg, opus, flac o m4a). Cada baile usa la que
+empieza con su nombre: moonwalk.mp3, robot.mp3, macarena.mp3 o nenemalo.mp3.
+/nenemalo también acepta una canción con cualquier otro nombre.
+Suenan desde el principio, hasta 14,5 segundos. Para cambiarlo, editá
 SONG_START_SECONDS en hooks/register.tsx (por ejemplo, a 30).
-Mientras no haya ninguna, suena base-original.wav.
+Si un baile no tiene canción, suena base-original.wav.

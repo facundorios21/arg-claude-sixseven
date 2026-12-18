@@ -13,21 +13,30 @@ export const RED = '#e03131'
 export const WHITE = '#ffffff'
 export const GOLD = '#ffd43b'
 export const BLUE = '#74c0fc'
+export const GREEN = '#69b34c'
+export const BROWN = '#a0622d'
 
-const FEET = '  ▘▘ ▝▝  '
+const FEET = {
+  stand: '  ▘▘ ▝▝  ',
+  slideLeft: ' ▘▘  ▝▝  ',
+  slideRight: '  ▘▘  ▝▝ ',
+} as const
 const ARMS = {
-  rest: [' ▐█████▌ ', '▝▜█████▛▘', FEET],
-  both: ['▗▟█████▙▖', ' ▜█████▛ ', FEET],
-  left: ['▗▟█████▌ ', ' ▜██████▖', FEET],
-  right: [' ▐█████▙▖', '▗██████▛ ', FEET],
-  tap: [' ▐█████▌ ', '▝▜██████▖', FEET],
-  head: ['▐███████▌', ' ▜█████▛ ', FEET],
+  rest: [' ▐█████▌ ', '▝▜█████▛▘'],
+  both: ['▗▟█████▙▖', ' ▜█████▛ '],
+  left: ['▗▟█████▌ ', ' ▜██████▖'],
+  right: [' ▐█████▙▖', '▗██████▛ '],
+  tap: [' ▐█████▌ ', '▝▜██████▖'],
+  head: ['▐███████▌', ' ▜█████▛ '],
+  out: [' ▐█████▌ ', '▀███████▀'],
+  hips: [' ▐█████▌ ', ' ▟█████▙ '],
 } as const
 
 type Pixel = string | undefined
 export type Look = { x: number; y: number }
 export type Pose = {
   arms: keyof typeof ARMS
+  feet?: keyof typeof FEET
   eyes?: 'open' | 'closed' | 'red' | 'shades'
   look?: Look
   hasMouth?: boolean
@@ -40,7 +49,7 @@ export type Pose = {
   /** Pixels the shades have slid around the body; 14 is out of sight. */
   slide?: number
 }
-type Mark = { x: number; y: number; text: string; color: string }
+export type Mark = { x: number; y: number; text: string; color: string }
 export type Picture = { pose: Pose; marks?: Mark[] }
 
 export const AHEAD: Look = { x: 0, y: 0 }
@@ -54,7 +63,8 @@ function sprite(pose: Pose, hasHat: boolean): Pixel[][] {
     if (row) row[x] = color
   }
 
-  ARMS[pose.arms].forEach((row, cellY) =>
+  const body = [...ARMS[pose.arms], FEET[pose.feet ?? 'stand']]
+  body.forEach((row, cellY) =>
     [...row].forEach((glyph, cellX) => {
       const bits = QUADRANTS.indexOf(glyph)
       for (let bit = 0; bit < 4; bit++) {

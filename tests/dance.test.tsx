@@ -76,3 +76,24 @@ test('with no song, the beat plays; running it again stops', async ($, on) => {
   expect(await ui.find({ type: 'Client' })).toBeUndefined()
   await ui.unmount()
 })
+
+test('each dance has its command, moves and song', async ($, on) => {
+  const { played } = world(on, 'base-original.wav\nmacarena.mp3\nnene.mp3\n')
+  const ui = await $.ui.mount(BAND)
+  const songs = { moonwalk: 'base-original.wav', robot: 'base-original.wav', macarena: 'macarena.mp3', nenemalo: 'nene.mp3' }
+  let dances = 0
+  for (const [command, song] of Object.entries(songs)) {
+    // Each one takes over from the one before.
+    expect((await $.command.run({ ...RUN, command })).text).toMatch(/bailar/)
+    dances += 1
+    const shots = new Set<string | undefined>()
+    for (let i = 0; i < 40; i++) {
+      shots.add((await ui.find({ type: 'Box', in: `dancer-${dances}` }))?.text)
+      await ui.advance(75)
+    }
+    expect(shots.has(undefined)).toBe(false)
+    expect(shots.size > 7).toBe(true)
+    expect(played.at(-1)?.at(-1)?.endsWith(`/music/${song}`)).toBe(true)
+  }
+  await ui.unmount()
+})

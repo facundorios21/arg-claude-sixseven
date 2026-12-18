@@ -56,7 +56,7 @@ test('joins with the first message, types, and reacts', async ($, on) => {
   await ui.redraw(WORKING)
   const typing = await look(ui)
   expect(typing).toMatch(/▀▀▀/)
-  await ui.advance(120_000)
+  await ui.advance(100_000)
   expect(await look(ui)).toMatch(/▀▀▀/)
 
   await $.tool.call({ tool: 'Bash', command: 'true' })
@@ -93,6 +93,30 @@ test('it sleeps when nothing happens, and work wakes it', async ($, on) => {
   const before = await look(ui)
   await ui.advance(150)
   expect((await look(ui)) === before).toBe(false)
+  await ui.unmount()
+})
+
+test('two minutes into the work it pours a mate, sips it and types on', async ($, on) => {
+  world(on)
+  const ui = await $.ui.mount(BAND)
+  await $.prompt.submit(say('hola'))
+  await ui.redraw(WORKING)
+  await ui.advance(115_000)
+  expect(await look(ui)).toMatch(/▀▀▀/)
+  await ui.advance(6000)
+  expect(await look(ui)).toMatch(/▄██[^]*▜█▛/)
+  await ui.advance(2500)
+  expect(await look(ui)).toMatch(/~[^]*▜██▛/)
+  await ui.advance(5000)
+  expect(await look(ui)).toMatch(/▀▀▀/)
+  await ui.advance(13_500)
+  expect(await look(ui)).toMatch(/▄██[^]*▜█▛/)
+
+  // A new task starts over.
+  await ui.redraw(BAND.props)
+  await ui.redraw(WORKING)
+  await ui.advance(10_000)
+  expect(await look(ui)).toMatch(/▀▀▀/)
   await ui.unmount()
 })
 
