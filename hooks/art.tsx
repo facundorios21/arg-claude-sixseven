@@ -35,10 +35,10 @@ export type Pose = {
   sway?: number
   /** Height of the body, from 1 to -1 (upside down). */
   scale?: number
-  /** Width of the body, from 1 to -1 (mirrored). */
-  widthScale?: number
-  /** Degrees turned clockwise. */
-  turn?: number
+  /** Quarter turns clockwise: 1 on its side, 2 upside down. */
+  quarters?: number
+  /** Pixels the shades have slid around the body; 14 is out of sight. */
+  slide?: number
 }
 type Mark = { x: number; y: number; text: string; color: string }
 export type Picture = { pose: Pose; marks?: Mark[] }
@@ -69,8 +69,13 @@ function sprite(pose: Pose, hasHat: boolean): Pixel[][] {
   if (pose.eyes === 'closed') {
     for (const eye of [4, 5, 12, 13]) paint(eye, 1, BLACK)
   } else if (pose.eyes === 'shades') {
-    for (let frame = 3; frame < 15; frame++) paint(frame, 1, BLACK)
-    for (const lens of [4, 5, 6, 11, 12, 13]) paint(lens, 2, BLACK)
+    // Only on the body, so they go out of sight past its edges.
+    const wear = (x: number, y: number) => {
+      const at = x + (pose.slide ?? 0)
+      if (at >= 2 && at <= 15) paint(at, y, BLACK)
+    }
+    for (let frame = 3; frame < 15; frame++) wear(frame, 1)
+    for (const lens of [4, 5, 6, 11, 12, 13]) wear(lens, 2)
   } else {
     for (const eye of [5, 12]) {
       paint(eye + x, 1 + y, pose.eyes === 'red' ? RED : BLACK)
@@ -121,21 +126,28 @@ export function draw(
   columns: number,
 ): Cell[][] {
   const art = sprite(pose, hasHat)
-  const { lift = 0, sway = 0, scale = 1, widthScale = 1, turn = 0 } = pose
+  const { lift = 0, sway = 0, scale = 1, quarters = 0 } = pose
   // Where the sprite's grid starts on the canvas, the hat's rows included.
   const top = rows * 2 - SPRITE_HEIGHT - lift
   const center = HAT_HEIGHT + (BODY_HEIGHT - 1) / 2
   const middle = (SPRITE_WIDTH - 1) / 2
-  const cos = Math.cos((turn * Math.PI) / 180)
-  const sin = Math.sin((turn * Math.PI) / 180)
+  const isOnSide = quarters % 2 === 1
+  const side = quarters % 4 >= 2 ? -1 : 1
   const pixel = (x: number, y: number) => {
-    // Back from the canvas to the sprite; a pixel is twice as tall as wide.
-    const dx = x - sway - middle
-    const dy = (y - top - center) * 2
-    const across = (dx * cos + dy * sin) / widthScale
-    const down = (dy * cos - dx * sin) / 2 / scale
+    // Back from the canvas to the sprite.
+    const dx = (x - sway - middle) * side
+    if (isOnSide) {
+      // A pixel is twice as tall as wide, so on its side each row of the
+      // sprite is two pixels wide, and each pair of columns one pixel tall.
+      const row = art[Math.round(center - dx / 2)]
+      const pair = 4 + (y - top - 3) * side
+      const [one, two] = [row?.[pair * 2], row?.[pair * 2 + 1]]
 
-    return art[Math.round(center + down)]?.[Math.round(middle + across)]
+      return one === BLACK ? one : (two ?? one)
+    }
+    const down = ((y - top - center) * side) / scale
+
+    return art[Math.round(center + down)]?.[Math.round(middle + dx)]
   }
 
   const cells = Array.from({ length: rows }, (_, row) =>

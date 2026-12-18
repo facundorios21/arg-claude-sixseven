@@ -22,6 +22,22 @@ En la app de escritorio: **+** junto al prompt, **Plugins**, **Add marketplace**
 con `facundorios21/six-seven` y después **Add plugin**. La mascota se dibuja solo
 en la terminal.
 
+## Actualizaciones
+
+Desde una shell:
+
+```
+claude plugin marketplace update six-seven-mods
+claude plugin update six-seven@six-seven-mods
+```
+
+Después, `/reload-plugins` en las sesiones abiertas. Para que se actualice solo:
+`/plugin`, pestaña **Marketplaces**, `six-seven-mods`, y activá la
+actualización automática.
+
+Para publicar una versión nueva hay que subir `version` en
+`.claude-plugin/plugin.json`: sin ese cambio, nadie recibe los commits nuevos.
+
 ## Comandos
 
 | Comando | Qué hace |

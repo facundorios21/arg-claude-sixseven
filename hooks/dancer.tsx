@@ -20,19 +20,21 @@ const toprock: Move['pose'] = step => {
     lift: step % 4 < 2 ? 1 : 0,
   }
 }
+// Around by quarter turns, two ticks each: any angle between them blurs.
 const windmill: Move['pose'] = step => ({
   arms: 'both',
-  turn: (step * 45) % 360,
-  lift: 2,
-  sway: Math.round(Math.sin(step / 5) * 6),
+  quarters: Math.floor(step / 2) % 4,
+  sway: Math.round(Math.sin(step / 5) * 5),
 })
+// On its head the body keeps its width: the shades go around it, and behind.
+const SLIDE = [0, 4, 9, 14, 14, -14, -9, -4]
 const headspin: Move['pose'] = step => ({
   arms: 'both',
-  turn: 180,
-  lift: 2,
-  widthScale: [1, 0.6, 0.25, -0.6, -1, -0.6, -0.25, 0.6][step % 8] ?? 1,
+  quarters: 2,
+  slide: SLIDE[step % SLIDE.length] ?? 0,
 })
-const freeze: Move['pose'] = () => ({ arms: 'left', turn: 135, lift: 2 })
+// Still, upside down on one hand.
+const freeze: Move['pose'] = () => ({ arms: 'left', quarters: 2, lift: 1 })
 
 const MOVES: Move[] = [
   { ticks: 32, pose: toprock },
