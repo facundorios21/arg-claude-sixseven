@@ -7,6 +7,7 @@ import { SHOTS, columnsOf, isGoal } from './dancer'
 import { ALONE, COLUMNS, MATE_AFTER_MS, TOGETHER } from './mascot'
 import type { MascotEvent, MascotProps, MascotTreat } from './mascot'
 import type { MinisProps } from './minis'
+import { audioIn, play, say } from './sound'
 
 // The small Claudes: how many at most, and the cells each takes.
 const MOST_MINIS = 5
@@ -27,19 +28,15 @@ const BEAT = 'base-original.wav'
 const TANGO_BEAT = 'tango-original.wav'
 // A companion joins the mates only where the prompt is this wide.
 const COMPANY_COLUMNS = 60
-const AUDIO = /\.(wav|mp3|ogg|oga|opus|flac|m4a)$/i
 
 /** Plays the first audio file in sounds/, else has the system voice say it. */
 async function playSound($: EngineInterface) {
-  const folder = `${$.plugin.root}/sounds`
-  const { stdout } = await $.process.run(['ls', '-1', folder])
-  const file = stdout.split('\n').find(name => AUDIO.test(name))
+  const [file] = await audioIn($, 'sounds')
+  const { signal } = new AbortController()
 
-  await $.process.run(
-    file
-      ? ['mpv', '--no-video', '--no-terminal', '--length=10', `${folder}/${file}`]
-      : ['spd-say', '-l', 'en', 'six seven'],
-  )
+  await (file
+    ? play($, `sounds/${file}`, { seconds: 10 }, signal)
+    : say($, 'six seven', 'en', signal))
 }
 
 // Where in the person's own file the dance starts (0: the file is already cut
@@ -139,16 +136,19 @@ async function mascotProps($: EngineInterface) {
 }
 
 /**
- * The audio file in music/ named after the dance, else the beat the mod ships
- * (the system voice shouts a goal, or laments a miss).
+ * Plays the audio file in music/ named after the dance, else the beat the mod
+ * ships (the system voice shouts a goal, or laments a miss).
  * The breakdance takes any file that is not another dance's.
  */
-async function danceMusic($: EngineInterface, dance: Dance, shot?: Shot): Promise<string[]> {
-  const folder = `${$.plugin.root}/music`
-  const { stdout } = await $.process.run(['ls', '-1', folder])
-  const songs = stdout
-    .split('\n')
-    .filter(name => AUDIO.test(name) && name !== BEAT && name !== TANGO_BEAT)
+async function playMusic(
+  $: EngineInterface,
+  dance: Dance,
+  shot: Shot | undefined,
+  signal: AbortSignal,
+) {
+  const songs = (await audioIn($, 'music')).filter(
+    name => name !== BEAT && name !== TANGO_BEAT,
+  )
   const isFor = (name: string, other: Dance) =>
     name.toLowerCase().startsWith(other)
   const song =
@@ -158,17 +158,18 @@ async function danceMusic($: EngineInterface, dance: Dance, shot?: Shot): Promis
       : undefined)
 
   if (shot && !(song && isGoal(shot))) {
-    return ['spd-say', '-w', '-l', 'es', isGoal(shot) ? 'gooool' : 'uuuuh']
+    return say($, isGoal(shot) ? 'gooool' : 'uuuuh', 'es', signal)
   }
 
-  return [
-    'mpv',
-    '--no-video',
-    '--no-terminal',
-    `--length=${secondsOf(dance) - (shot ? SHOUT_SECONDS : 0)}`,
-    ...(song ? [`--start=${SONG_START_SECONDS}`] : []),
-    `${folder}/${song ?? (dance === 'tango' ? TANGO_BEAT : BEAT)}`,
-  ]
+  return play(
+    $,
+    `music/${song ?? (dance === 'tango' ? TANGO_BEAT : BEAT)}`,
+    {
+      seconds: secondsOf(dance) - (shot ? SHOUT_SECONDS : 0),
+      start: song ? SONG_START_SECONDS : 0,
+    },
+    signal,
+  )
 }
 
 let dances = 0
@@ -202,13 +203,13 @@ async function dance(
   const shot = name === 'gol' ? pickShot(args) : undefined
   shooting = shot ?? shooting
 
-  let music: AsyncGenerator<unknown, unknown> | undefined
+  const music = new AbortController()
   const stop = () => {
     if (stopDance !== stop) return
     stopDance = undefined
     timer.cancel()
     shout?.cancel()
-    void music?.return(undefined).catch(() => undefined)
+    music.abort()
     $.ui.invalidate('ui.render')
   }
   const timer = $.clock.after(secondsOf(name) * 1000, stop)
@@ -216,17 +217,8 @@ async function dance(
   dances += 1
   void tally($, !shot ? 'dances' : isGoal(shot) ? 'goals' : 'misses')
 
-  const play = async () => {
-    const argv = await danceMusic($, name, shot)
-    if (stopDance !== stop) return
-    const playing = $.process.spawn({ argv })
-    music = playing
-    for await (const _ of playing) {
-      // Reading to the end is what keeps the player alive.
-    }
-  }
   const sound = () =>
-    void play().catch(error =>
+    void playMusic($, name, shot, music.signal).catch(error =>
       $.ui.log(`no music: ${String(error)}`, { to: 'debug' }),
     )
   const shout = shot ? $.clock.after(SHOUT_SECONDS * 1000, sound) : undefined

@@ -30,17 +30,16 @@ function world(on: On, now: number, count?: number, files = '') {
   const ran: string[][] = []
   mock.clock(on, { now })
   mock.store(on, count === undefined ? {} : { count })
-  on('process.run', (_, e) => {
+  on('session.info', () => ({ value: { platform: 'linux' } }) as never)
+  on('fs.list', () => ({
+    value: files
+      .split('\n')
+      .filter(Boolean)
+      .map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })),
+  }) as never)
+  on('process.spawn', async function* (_, e) {
     ran.push([...e.argv])
-    return {
-      value: {
-        exitCode: 0,
-        stdout: e.argv[0] === 'ls' ? files : '',
-        stderr: '',
-        isStdoutTruncated: false,
-        isStderrTruncated: false,
-      },
-    }
+    return { value: { code: 0, signal: null } }
   })
   return ran
 }

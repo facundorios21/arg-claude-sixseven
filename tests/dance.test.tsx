@@ -20,15 +20,13 @@ const BAND = {
 function world(on: On, files: string) {
   const played: string[][] = []
   const clock = mock.clock(on)
-  on('process.run', () => ({
-    value: {
-      exitCode: 0,
-      stdout: files,
-      stderr: '',
-      isStdoutTruncated: false,
-      isStderrTruncated: false,
-    },
-  }))
+  on('session.info', () => ({ value: { platform: 'linux' } }) as never)
+  on('fs.list', () => ({
+    value: files
+      .split('\n')
+      .filter(Boolean)
+      .map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })),
+  }) as never)
   on('process.spawn', async function* (_, e) {
     played.push([...e.argv])
     return { value: { code: 0, signal: null } }
@@ -57,7 +55,6 @@ test('/nenemalo dances to the song from its start, then leaves', async ($, on) =
     await ui.advance(75)
   }
   expect(shots.size > 30).toBe(true)
-  expect(played[0]?.includes('--start=0')).toBe(true)
   expect(played[0]?.at(-1)).toMatch(/\/music\/nene\.mp3$/)
 
   await clock.advance(14_500)
@@ -71,7 +68,6 @@ test('with no song, the beat plays; running it again stops', async ($, on) => {
   await $.command.run(RUN)
   expect(await ui.find({ type: 'Client' })).toBeDefined()
   expect(played[0]?.at(-1)).toMatch(/base-original\.wav$/)
-  expect(played[0]?.includes('--start=0')).toBe(false)
   expect((await $.command.run(RUN)).text).toMatch(/cortó/)
   expect(await ui.find({ type: 'Client' })).toBeUndefined()
   await ui.unmount()

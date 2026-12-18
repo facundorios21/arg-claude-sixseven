@@ -132,8 +132,16 @@ arriba del prompt.
 
 ## Sonido
 
-Usa `mpv` para el audio y `spd-say` (speech-dispatcher) para la voz. Está hecho
-en Linux; no se probó en macOS ni en Windows.
+Anda con lo que trae cada sistema. Si tenés `mpv` o `ffplay`, los usa primero.
+
+| Sistema | Audio | Voz |
+| --- | --- | --- |
+| Linux y WSL | `pw-play`, `paplay` o `aplay` | `spd-say`, `espeak-ng` o `espeak` |
+| macOS | El reproductor del sistema (`afplay`) | La del sistema (`say`) |
+| Windows | PowerShell | La del sistema |
+
+Si nada de eso está, la mascota se mueve igual, en silencio. Los `.wav` son los
+más seguros; `.ogg` y `.opus` pueden necesitar `mpv`.
 
 - Al hacer clic suena el primer audio de `sounds/`. Si no hay, la voz del
   sistema dice "six seven".
