@@ -1,10 +1,14 @@
 import type { ClientModule } from 'claude-code'
 
-import { BLACK, CLAUDE, GOLD, cellOf, paintRows } from './art'
+import { BLACK, CLAUDE, GOLD, cellOf, paint } from './art'
 import type { Pixel } from './art'
 
 /** One small Claude for each subagent at work, up to as many as fit. */
-export type MinisProps = { shown: number; more: number }
+export type MinisProps = {
+  shown: number
+  more: number
+  isDesktop: boolean
+}
 
 const STEP_MS = 300
 
@@ -32,9 +36,10 @@ const INK: Record<string, Pixel> = { '#': CLAUDE, o: BLACK, H: GOLD }
 
 const started = new WeakSet<object>()
 
-const Minis: ClientModule<MinisProps, number> = ({ shown, more }, surface) => {
-  const { Box, Text } = surface.elements
-
+const Minis: ClientModule<MinisProps, number> = (
+  { shown, more, isDesktop },
+  surface,
+) => {
   if (!started.has(surface)) {
     started.add(surface)
     let step = 0
@@ -58,7 +63,7 @@ const Minis: ClientModule<MinisProps, number> = ({ shown, more }, surface) => {
   )
   if (more > 0) rows.at(-1)?.push({ text: `+${more}`, color: 'inactive' })
 
-  return <Box flexDirection="column">{paintRows(rows, { Text })}</Box>
+  return paint(rows, surface.elements, isDesktop)
 }
 
 export default Minis

@@ -9,7 +9,7 @@ import {
   SCENE_COLUMNS,
   WHITE,
   draw,
-  paintRows,
+  paint,
 } from './art'
 import type { Look, Picture, Pose } from './art'
 import {
@@ -56,6 +56,7 @@ const TICK_MS = 75
 const ticks = (ms: number) => Math.ceil(ms / TICK_MS)
 
 export type MascotProps = {
+  isDesktop: boolean
   isLive: boolean
   count: number
   hasHat: boolean
@@ -451,7 +452,6 @@ function lookAt(x: number, y: number, rows: number): Look {
 }
 
 const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
-  const { Box, Text } = surface.elements
   let life = lives.get(surface)
 
   if (!life) {
@@ -523,7 +523,7 @@ const Mascot: ClientModule<MascotProps, number> = (props, surface) => {
     life.left,
   )
 
-  return <Box flexDirection="column">{paintRows(cells, { Text })}</Box>
+  return paint(cells, surface.elements, props.isDesktop)
 }
 
 export default Mascot

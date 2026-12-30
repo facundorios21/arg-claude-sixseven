@@ -1,6 +1,6 @@
 import type { CommandRunResult, EngineInterface, Register } from 'claude-code'
 
-import { BLACK, BROWN, GOLD, draw, paintRows } from './art'
+import { BLACK, BROWN, GOLD, draw, paint } from './art'
 import type { Picture } from './art'
 import type { DancerProps, Shot } from './dancer'
 import { SHOTS, columnsOf, isGoal } from './dancer'
@@ -121,6 +121,11 @@ async function agentsAtWork($: EngineInterface): Promise<number> {
       kind === 'local_agent' &&
       (status === 'pending' || status === 'running' || status === 'waiting'),
   ).length
+}
+
+function countFailure($: EngineInterface) {
+  void tally($, 'failures')
+  $.ui.invalidate('ui.render')
 }
 
 const SIX_SEVEN = /\b67\b|\bsix[\s-]*seven\b/i
@@ -248,6 +253,7 @@ export const register: Register = on => {
   let isChatting = false
   let event: MascotEvent | null = null
   let workingSince: number | undefined
+  let isWaiting = false // on the person, for a permission or an answer
   let isWide = false // from the first mate of the work until it ends
 
   // The companion above the prompt reacts to what happens in the chat.
@@ -263,20 +269,17 @@ export const register: Register = on => {
         name,
         description: DANCES[name],
         immediate: true,
-        isTerminalOnly: true,
       })
     }
     await $.command.register({
       name: 'mascota',
       description: 'Muestra u oculta al Claude que acompaña la charla',
       immediate: true,
-      isTerminalOnly: true,
     })
     await $.command.register({
       name: 'midia',
       description: 'Cuenta lo que hizo Claude hoy',
       immediate: true,
-      isTerminalOnly: true,
     })
     greeting += 1
     isChatting = false
@@ -287,7 +290,11 @@ export const register: Register = on => {
 
   // It joins with the first message, as the header is about to scroll away.
   on('prompt.submit', async ($, e, next) => {
-    const isTyped = e.origin.kind === 'composer' && !e.isMeta && !e.command
+    // What is typed in the desktop app comes in as its host's own.
+    const isTyped =
+      ['composer', 'sdk', 'bridge'].includes(e.origin.kind) &&
+      !e.isMeta &&
+      !e.command
     if (isTyped) {
       isChatting = true
       if (SIX_SEVEN.test(e.text)) react('six')
@@ -300,12 +307,29 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     if (ran.isError) {
-      void tally($, 'failures')
       react('ouch')
-      $.ui.invalidate('ui.render')
+      countFailure($)
     }
 
     return ran
+  })
+  on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.isError) {
+      react('ouch')
+      countFailure($)
+    }
+
+    return ran
+  })
+
+  // The desktop's own prompts take no sign, so there the companion holds it.
+  on('session.state', ($, e, next) => {
+    const was = isWaiting
+    isWaiting = e.status === 'waiting'
+    if (was !== isWaiting) $.ui.invalidate('ui.render')
+
+    return next(e)
   })
 
   on('turn.complete', ($, e, next) => {
@@ -329,9 +353,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         <Box flexDirection="row" justifyContent="flex-end">
-          <Box flexDirection="column">
-            {paintRows(draw(SIGN, hasHat, 4, 13), { Text })}
-          </Box>
+          {paint(draw(SIGN, hasHat, 4, 13), { Box, Text }, false)}
         </Box>
         {asked}
       </Box>
@@ -348,9 +370,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         <Box flexDirection="row" justifyContent="flex-end">
-          <Box flexDirection="column">
-            {paintRows(draw(SIGN, hasHat, 4, 13), { Text })}
-          </Box>
+          {paint(draw(SIGN, hasHat, 4, 13), { Box, Text }, false)}
         </Box>
         {asked}
       </Box>
@@ -449,23 +469,35 @@ export const register: Register = on => {
   on('command.run', { command: 'gol' }, ($, e) => dance($, 'gol', e.args))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.surface !== 'terminal' || e.props.hasSurvey) {
+    const isDesktop = e.surface === 'desktop'
+    if ((!isDesktop && e.surface !== 'terminal') || e.props.hasSurvey) {
       return next(e)
     }
 
     // Everything stands at the right end of the band.
-    const { Box, Client } = $.ui.resolve(e)
+    const { Box, Client, Text } = $.ui.resolve(e)
     const { bodyColumns, isWorking } = e.props
+    const bandWidth = isDesktop ? '100%' : bodyColumns
     const now = await $.clock.now()
     workingSince = isWorking ? (workingSince ?? now) : undefined
     if (!isWorking) isWide = false
     if (!stopDance) {
       const isShown =
-        isChatting &&
-        e.props.maxRows >= 8 &&
+        // The desktop shows no header with a mascot, so it is there at once.
+        (isChatting || isDesktop) &&
+        e.props.maxRows >= (isDesktop ? 4 : 8) &&
         (await $.store.get('isHidden')) !== true
       if (!isShown) {
         return next(e)
+      }
+
+      const shared = await mascotProps($)
+      if (isDesktop && isWaiting) {
+        return (
+          <Box mono flexDirection="row" justifyContent="flex-end" width={bandWidth}>
+            {paint(draw(SIGN, shared.hasHat, 4, COLUMNS), { Box, Text }, true)}
+          </Box>
+        )
       }
 
       // A prompt or a dance takes it off the screen: it picks up from there.
@@ -479,10 +511,11 @@ export const register: Register = on => {
             : ALONE
       const width = COLUMNS + left
       const props: MascotProps = {
-        ...(await mascotProps($)),
+        ...shared,
+        isDesktop,
         isLive: true,
         rows: 4,
-        isGreeting: false,
+        isGreeting: isDesktop && !isWorking && dances === 0,
         isWorking,
         left,
         workedMs,
@@ -491,15 +524,16 @@ export const register: Register = on => {
       const agents = await agentsAtWork($)
       const room = Math.floor((bodyColumns - width - 1 - MORE_WIDTH) / MINI_WIDTH)
       const shown = Math.max(0, Math.min(agents, room, MOST_MINIS))
-      const minis: MinisProps = { shown, more: agents - shown }
+      const minis: MinisProps = { shown, more: agents - shown, isDesktop }
 
       return (
         <Box
+          mono
           flexDirection="row"
           justifyContent="flex-end"
           alignItems="flex-end"
           columnGap={1}
-          width={bodyColumns}
+          width={bandWidth}
         >
           {shown > 0 ? (
             <Client
@@ -524,11 +558,17 @@ export const register: Register = on => {
     }
 
     return (
-      <Box flexDirection="row" justifyContent="flex-end" width={bodyColumns}>
+      <Box mono flexDirection="row" justifyContent="flex-end" width={bandWidth}>
         <Client
           key={`dancer-${dances}`}
           module="./dancer.tsx"
-          props={{ dance: dancing, ...(shooting && { shot: shooting }) } satisfies DancerProps}
+          props={
+            {
+              isDesktop,
+              dance: dancing,
+              ...(shooting && { shot: shooting }),
+            } satisfies DancerProps
+          }
           width={columnsOf(dancing)}
           height={6}
         />
@@ -548,6 +588,7 @@ export const register: Register = on => {
     const rows = hasHat ? 5 : 4
     const props: MascotProps = {
       ...shared,
+      isDesktop: false,
       isLive,
       rows,
       isGreeting: true,

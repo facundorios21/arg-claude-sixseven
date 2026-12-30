@@ -9,7 +9,7 @@ import {
   RED,
   WHITE,
   draw,
-  paintRows,
+  paint,
 } from './art'
 import type { Mark, Picture, Pose } from './art'
 
@@ -122,6 +122,7 @@ const DANCES = {
   macarena: MACARENA,
 }
 export type DancerProps = {
+  isDesktop: boolean
   dance: keyof typeof DANCES | 'tango' | 'gol'
   /** Which shot a `gol` is. */
   shot?: Shot
@@ -424,7 +425,10 @@ const beeps = (beat: number): Mark[] => [
     : { x: 20, y: 1, text: 'bop', color: GOLD },
 ]
 
-function pictureAt({ dance, shot }: DancerProps, step: number): Picture {
+function pictureAt(
+  { dance, shot }: Pick<DancerProps, 'dance' | 'shot'>,
+  step: number,
+): Picture {
   if (dance === 'gol') return golAt(shot ?? 'angulo', step)
   if (dance === 'tango') return tangoAt(step)
 
@@ -450,11 +454,9 @@ function pictureAt({ dance, shot }: DancerProps, step: number): Picture {
 const started = new WeakSet<object>()
 
 const Dancer: ClientModule<DancerProps, number> = (
-  { dance, shot },
+  { dance, shot, isDesktop },
   surface,
 ) => {
-  const { Box, Text } = surface.elements
-
   if (!started.has(surface)) {
     started.add(surface)
     let step = 0
@@ -474,10 +476,10 @@ const Dancer: ClientModule<DancerProps, number> = (
     ? still
     : pictureAt({ dance, shot }, surface.state ?? 0)
 
-  return (
-    <Box flexDirection="column">
-      {paintRows(draw(picture, false, ROWS, columnsOf(dance)), { Text })}
-    </Box>
+  return paint(
+    draw(picture, false, ROWS, columnsOf(dance)),
+    surface.elements,
+    isDesktop,
   )
 }
 
