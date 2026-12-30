@@ -289,8 +289,100 @@ export function draw(
   return cells
 }
 
+type Rect = { x: number; y: number; width: number; height: number; color: string }
+
+/** The pixels, half a cell wide and half a one tall, as the fewest rectangles. */
+function rectsOf(pixels: Pixel[][]): Rect[] {
+  const left = pixels.map(row => [...row])
+  const rects: Rect[] = []
+  left.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const color = row[x]
+      if (color === undefined) continue
+      let width = 1
+      while (row[x + width] === color) width++
+      const isSame = (below: Pixel[] | undefined) =>
+        below?.slice(x, x + width).every(pixel => pixel === color) ?? false
+      let height = 1
+      while (isSame(left[y + height])) height++
+      for (let down = 0; down < height; down++) {
+        left[y + down]?.fill(undefined, x, x + width)
+      }
+      rects.push({ x: x / 2, y: y / 2, width: width / 2, height: height / 2, color })
+    }
+  })
+
+  return rects
+}
+
+/**
+ * The cells as colored boxes. The desktop's font may lack the quadrant blocks,
+ * and leaves a gap between one row of them and the next.
+ */
+function paintBoxes(
+  cells: Cell[][],
+  { Box, Text }: Pick<ClientElements, 'Box' | 'Text'>,
+): RenderElement {
+  const pixels: Pixel[][] = cells.flatMap(row => [
+    Array<Pixel>(row.length * 2).fill(undefined),
+    Array<Pixel>(row.length * 2).fill(undefined),
+  ])
+  const over: RenderElement[] = []
+  cells.forEach((row, y) =>
+    row.forEach(({ text, color, backgroundColor }, x) => {
+      const bits = Math.max(QUADRANTS.indexOf(text), 0)
+      for (let bit = 0; bit < 4; bit++) {
+        const line = pixels[y * 2 + (bit >> 1)]
+        if (line) line[x * 2 + (bit % 2)] = bits & (1 << bit) ? color : backgroundColor
+      }
+      if (text === '▂') {
+        over.push(
+          <Box position="absolute" left={x} top={y + 0.7} width={1} height={0.2} backgroundColor={color} />,
+        )
+      } else if (!QUADRANTS.includes(text)) {
+        over.push(
+          <Box position="absolute" left={x} top={y} width={1} height={1}>
+            <Text color={color}>{text}</Text>
+          </Box>,
+        )
+      }
+    }),
+  )
+
+  return (
+    <Box position="relative" width={cells[0]?.length ?? 0} height={cells.length}>
+      {rectsOf(pixels).map(({ x, y, width, height, color }) => (
+        <Box
+          position="absolute"
+          left={x}
+          top={y}
+          width={width}
+          height={height}
+          backgroundColor={color}
+        />
+      ))}
+      {over}
+    </Box>
+  )
+}
+
+/** The cells: as characters on a terminal, as colored boxes on the desktop. */
+export function paint(
+  cells: Cell[][],
+  elements: Pick<ClientElements, 'Box' | 'Text'>,
+  isDesktop: boolean,
+): RenderElement {
+  const { Box } = elements
+
+  return isDesktop ? (
+    paintBoxes(cells, elements)
+  ) : (
+    <Box flexDirection="column">{paintRows(cells, elements)}</Box>
+  )
+}
+
 /** One Text per row of cells. */
-export function paintRows(
+function paintRows(
   cells: Cell[][],
   { Text }: Pick<ClientElements, 'Text'>,
 ): RenderElement[] {

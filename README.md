@@ -1,6 +1,7 @@
 # six-seven
 
-Un mod para Claude Code que anima a la mascota de la terminal: hace el gesto
+Un mod para Claude Code, en la terminal y en la app de escritorio, que anima a la
+mascota: hace el gesto
 "six seven" en la bienvenida, te acompaña arriba del prompt, teclea mientras
 Claude trabaja, se ceba unos mates y baila.
 
@@ -80,8 +81,20 @@ claude plugin install six-seven --marketplace facundorios21/arg-claude-sixseven
 ```
 
 En la app de escritorio: **+** junto al prompt, **Plugins**, **Add marketplace**
-con `facundorios21/arg-claude-sixseven` y después **Add plugin**. La mascota se dibuja solo
-en la terminal.
+con `facundorios21/arg-claude-sixseven` y después **Add plugin**.
+
+### En la app de escritorio
+
+La mascota vive arriba del cuadro de mensajes de la pestaña **Code**, a la
+derecha, con los mismos comandos, bailes, sonidos y clics que en la terminal.
+Cambian tres cosas:
+
+- Aparece y saluda apenas abrís la sesión, sin esperar tu primer mensaje.
+- Cuando Claude espera tu permiso o una respuesta, el cartel "?" lo levanta ahí
+  mismo, y no sobre la pregunta.
+- La app no muestra la bienvenida de la terminal.
+
+En VS Code y en el celular no se dibuja.
 
 ## Actualizaciones
 
@@ -125,13 +138,13 @@ segundos.
 - **Subagentes trabajando:** un mini Claude con casco por cada uno, hasta 5, y "+N" si
   hay más. Se van cuando terminan.
 - **Claude termina de responder, o escribís "67" o "six seven":** hace el gesto.
-- **Falla un comando de Bash:** se agarra la cabeza, con la pantalla en rojo.
+- **Falla un comando de Bash o PowerShell:** se agarra la cabeza, con la pantalla en rojo.
 - **Un minuto sin actividad:** se duerme. De 0 a 6 h, además bosteza.
 - **Clics:** 1 hace el gesto, 2 a 4 seguidos una voltereta, 5 a 8 la marean y
   9 o más la enojan. Cada 67 clics acumulados hay fiesta.
 - **Diciembre:** lleva gorro navideño.
 
-La mascota aparece a la derecha con tu primer mensaje y necesita al menos 8 filas libres
+En la terminal, la mascota aparece a la derecha con tu primer mensaje y necesita al menos 8 filas libres
 arriba del prompt.
 
 ## Sonido
